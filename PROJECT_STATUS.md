@@ -18,8 +18,8 @@ Legenda: **Validado** (testado em condição real) · **Testado** (testes automa
 | 3 | Banco local funcional | Testado | migrations, integridade, transações, E2E |
 | 4 | Credenciais seguras | Implementado / Testado (lógica) | safeStorage/DPAPI; recusa texto puro. DPAPI real só no Windows. |
 | 5 | Integração real com 1 marketplace | **Validado (autenticação)** | 2026-12-03: v1.0.1 no PC do proprietário — Shopee Affiliate Open API conectada ("Conexão … validada"). Primeira tentativa (v1.0.0) retornou 10000 System Error; a repetição automática da v1.0.1 resolveu. |
-| 6 | Busca de produtos reais | Dependente de credenciais | idem |
-| 7 | Links de afiliado válidos | Dependente de credenciais | `generateShortLink` implementado |
+| 6 | Busca de produtos reais | **Validado** | 2026-12-03: Garimpo retornou 30 produtos reais com imagem, preço, preço anterior/desconto, comissão, avaliação, vendas e loja — mapeamento de campos do productOfferV2 confirmado. |
+| 7 | Links de afiliado válidos | **Validado** | 2026-12-03: link curto oficial gerado (`https://s.shopee.com.br/…`) via generateShortLink. |
 | 8 | Mensagens promocionais | Testado | Smart Copy + E2E |
 | 9 | Canal autorizado funcional | Dependente de credenciais | Telegram implementado e testado com fixtures; WhatsApp assistido **testado E2E** |
 | 10 | Cadastro de campanhas | Testado | |
@@ -35,7 +35,7 @@ Legenda: **Validado** (testado em condição real) · **Testado** (testes automa
 | 20 | Manual de utilização | Implementado | `USER_GUIDE.md` |
 | WA | WhatsApp em grupos tradicionais | Indisponível por restrição externa (automático) · Testado (assistido) | ver `INTEGRATIONS.md` |
 
-**O MVP NÃO está concluído**: itens 5, 6, 7 e 9 (real) dependem de credenciais; 16 (bandeja) e desinstalação ainda não testados no Windows.
+**O MVP NÃO está concluído**: item 9 (canal real — Telegram) depende de credenciais; 16 (bandeja) e desinstalação ainda não testados no Windows.
 
 ## Módulos
 | Módulo | Status |
