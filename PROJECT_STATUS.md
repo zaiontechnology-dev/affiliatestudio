@@ -17,7 +17,7 @@ Legenda: **Validado** (testado em condição real) · **Testado** (testes automa
 | 2 | Persistência das configurações | Testado | `tests/database.test.ts`; E2E no app real |
 | 3 | Banco local funcional | Testado | migrations, integridade, transações, E2E |
 | 4 | Credenciais seguras | Implementado / Testado (lógica) | safeStorage/DPAPI; recusa texto puro. DPAPI real só no Windows. |
-| 5 | Integração real com 1 marketplace | Dependente de credenciais | Conector Shopee completo, testado com fixtures |
+| 5 | Integração real com 1 marketplace | **Validado (autenticação)** | 2026-12-03: v1.0.1 no PC do proprietário — Shopee Affiliate Open API conectada ("Conexão … validada"). Primeira tentativa (v1.0.0) retornou 10000 System Error; a repetição automática da v1.0.1 resolveu. |
 | 6 | Busca de produtos reais | Dependente de credenciais | idem |
 | 7 | Links de afiliado válidos | Dependente de credenciais | `generateShortLink` implementado |
 | 8 | Mensagens promocionais | Testado | Smart Copy + E2E |
