@@ -52,6 +52,16 @@ describe('Shopee Affiliate Open API (fixtures)', () => {
     await expect(new ShopeeConnector(f).testConnection(creds)).rejects.toMatchObject({ code: 'auth' })
   })
 
+  it('erro 10000 é repetido automaticamente e depois explicado', async () => {
+    let n = 0
+    const { f } = mockFetch(() => (++n < 3 ? { body: { errors: [{ message: 'System Error', extensions: { code: 10000 } }] } } : { body: { data: { productOfferV2: { nodes: [] } } } }))
+    const ok = new ShopeeConnector(f, undefined, undefined, async () => {})
+    await expect(ok.testConnection(creds)).resolves.toMatchObject({ ok: true })
+    expect(n).toBe(3)
+    const { f: f2 } = mockFetch(() => ({ body: { errors: [{ message: 'System Error', extensions: { code: 10000 } }] } }))
+    await expect(new ShopeeConnector(f2, undefined, undefined, async () => {}).testConnection(creds)).rejects.toThrow(/Open API/)
+  })
+
   it('limite de API → ConnectorError rate_limit', async () => {
     const { f } = mockFetch(() => ({ body: { errors: [{ message: 'rate limit', extensions: { code: 10030 } }] } }))
     await expect(new ShopeeConnector(f).searchProducts(creds, {})).rejects.toMatchObject({ code: 'rate_limit' })

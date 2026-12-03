@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.0.1 — 2026-12-03
+### Corrigido
+- Shopee: erro transitório 10000 ("System Error") agora é repetido automaticamente (até 3 tentativas) e, se persistir, a mensagem explica o que verificar no portal.
+
 ## 1.0.0 — 2026-11-24 (em desenvolvimento, não publicada)
 ### Adicionado
 - Fundação Electron 45 + React 19 + TypeScript + Tailwind 4 + SQLite (`node:sqlite`) com migrations.

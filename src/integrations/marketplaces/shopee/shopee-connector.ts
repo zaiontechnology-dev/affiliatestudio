@@ -150,13 +150,16 @@ export function mapShopeeNode(n: ShopeeNode): ProductInput | null {
   }
 }
 
+class ShopeeSystemError extends Error {}
+
 export class ShopeeConnector extends BaseConnector {
   readonly info = SHOPEE_INFO
 
   constructor(
     private readonly fetchImpl: FetchLike = fetch,
     private readonly endpoint = SHOPEE_ENDPOINT,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = () => Date.now(),
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
   ) {
     super()
   }
@@ -169,7 +172,25 @@ export class ShopeeConnector extends BaseConnector {
     return { appId, secret }
   }
 
+  /** Repete automaticamente o erro transitório 10000 ("System Error") com espera crescente. */
   async request<T>(c: Credentials, query: string): Promise<T> {
+    const delays = [2000, 5000]
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.requestOnce<T>(c, query)
+      } catch (e) {
+        if (!(e instanceof ShopeeSystemError)) throw e
+        if (attempt >= delays.length)
+          throw new ConnectorError(
+            'upstream',
+            'A Shopee retornou "System Error" (código 10000) em 3 tentativas. Isso costuma ser instabilidade da Shopee ou app da Open API ainda não ativo: confira no portal de afiliados (seção Open API) se o acesso está aprovado/ativo e tente novamente em alguns minutos.'
+          )
+        await this.sleep(delays[attempt]!)
+      }
+    }
+  }
+
+  private async requestOnce<T>(c: Credentials, query: string): Promise<T> {
     const { appId, secret } = this.creds(c)
     const payload = JSON.stringify({ query })
     const ts = Math.floor(this.now() / 1000)
@@ -201,6 +222,7 @@ export class ShopeeConnector extends BaseConnector {
       const code = Number(e.extensions?.code)
       const msg = e.extensions?.message || e.message || 'Erro desconhecido'
       // Códigos observados na Open API: 10020 (assinatura/autenticação), 10030 (limite), 10035 (sem acesso).
+      if (code === 10000) throw new ShopeeSystemError(msg)
       if (code === 10030) throw new ConnectorError('rate_limit', `Shopee: limite de requisições (${msg}).`, 60_000)
       if (code === 10020 || code === 10035 || /auth|signature|credential|permission/i.test(msg))
         throw new ConnectorError('auth', `Shopee recusou a autenticação: ${msg} (código ${e.extensions?.code ?? 'n/d'}).`)
