@@ -40,3 +40,28 @@ export const REPEAT_OPTIONS: Array<{ value: number; label: string }> = [
   { value: -1, label: 'Nunca repetir' },
   { value: 0, label: 'Sem restrição de repetição' }
 ]
+
+/**
+ * Termos de busca por categoria. A Shopee Affiliate API filtra categoria apenas por ID numérico próprio,
+ * então a categoria é convertida em palavras-chave reais de busca (nunca apenas uma etiqueta).
+ */
+export const CATEGORY_SEARCH_TERMS: Record<string, string[]> = {
+  'Casa e decoração': ['decoração casa', 'organizador', 'tapete'],
+  Eletrônicos: ['fone bluetooth', 'caixa de som', 'smartwatch'],
+  Informática: ['mouse sem fio', 'teclado', 'suporte notebook'],
+  Smartphones: ['capinha celular', 'carregador turbo', 'película'],
+  'Moda feminina': ['vestido feminino', 'blusa feminina', 'conjunto feminino'],
+  'Moda masculina': ['camiseta masculina', 'bermuda masculina', 'tênis masculino'],
+  Beleza: ['maquiagem', 'skincare', 'perfume'],
+  'Saúde e bem-estar': ['vitamina', 'massageador', 'suplemento'],
+  Fitness: ['academia', 'elástico exercício', 'garrafa academia'],
+  Infantil: ['brinquedo infantil', 'roupa infantil', 'bebê'],
+  Pets: ['cachorro', 'gato', 'pet'],
+  Ferramentas: ['ferramenta', 'parafusadeira', 'kit ferramentas'],
+  Automotivo: ['acessório carro', 'suporte celular carro', 'aspirador carro'],
+  Eletrodomésticos: ['air fryer', 'liquidificador', 'aspirador de pó'],
+  'Utilidades domésticas': ['cozinha utensílio', 'pote hermético', 'limpeza casa'],
+  Jardinagem: ['jardinagem', 'vaso planta', 'mangueira jardim'],
+  Esportes: ['bola', 'bicicleta acessório', 'esporte'],
+  'Achadinhos baratos': ['achadinhos', 'utilidades', 'gadget']
+}

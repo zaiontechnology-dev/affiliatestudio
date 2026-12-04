@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs'
 import { integrityCheck } from '../database/db'
 import { addMinutes, startOfLocalDayUtc } from '../core/schedule'
 import { formatBRL, formatPct } from '../shared/money'
-import { BRAND, CATEGORIES } from '../shared/brand'
+import { BRAND, CATEGORIES, CATEGORY_SEARCH_TERMS } from '../shared/brand'
 import type { ChannelId, DashboardSummary, MarketplaceId, Product, QueueStatus } from '../shared/types'
 
 /**
@@ -256,10 +256,25 @@ export function createApi(ctx: AppContext, hooks: ApiHooks) {
         throw new Error(`${connector.info.name} não oferece pesquisa por API oficial. Use importação CSV ou cadastro manual.`)
       const { creds, acc } = mkCreds(q.marketplace)
       try {
-        const res = await connector.searchProducts(creds, { keyword: q.keyword, categoryId: q.categoryId, sort: q.sort, page: q.page, limit: 30 })
-        const ids = res.items.map((p) => repo.upsertProduct({ ...p, category: p.category ?? q.category ?? null }))
+        // Sem palavra-chave + categoria: busca pelos termos reais da categoria (a API não filtra categoria por nome).
+        const terms = q.keyword ? [q.keyword] : q.category ? (CATEGORY_SEARCH_TERMS[q.category] ?? [q.category]) : [undefined]
+        const seen = new Set<string>()
+        const found: Array<ReturnType<typeof repo.upsertProduct>> = []
+        let hasNextPage = false
+        for (const term of terms) {
+          const res = await connector.searchProducts(creds, { keyword: term, categoryId: q.categoryId, sort: q.sort, page: q.page, limit: q.keyword ? 30 : 15 })
+          hasNextPage ||= res.hasNextPage
+          for (const p of res.items) {
+            if (seen.has(p.externalId)) continue
+            seen.add(p.externalId)
+            // só etiqueta a categoria quando a busca foi feita para ela
+            found.push(repo.upsertProduct({ ...p, category: p.category ?? q.category ?? null }))
+          }
+        }
+        const res = { hasNextPage }
+        const ids = found
         repo.setAccountStatus(acc.id, 'connected', { synced: true })
-        return { items: withScore(ids.map((i) => repo.getProduct(i)!).filter(Boolean)), hasNextPage: res.hasNextPage }
+        return { items: withScore(ids.map((i) => repo.getProduct(i)!).filter(Boolean)), hasNextPage: res.hasNextPage, searchedTerms: terms.filter(Boolean) }
       } catch (e) {
         repo.setAccountStatus(acc.id, statusFromError(e), { error: errorMessage(e) })
         throw e

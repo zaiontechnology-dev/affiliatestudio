@@ -10,18 +10,26 @@ import { dt, formatBRL, formatPct, formatRate, MARKETPLACE_NAMES, parseMoneyToCe
 import { chartTheme } from './overview'
 import type { Route } from '../components/Shell'
 
+/** Aceita "4,5" e "4.5"; vazio ou inválido = sem filtro. */
+function num(v: string): number | null {
+  const t = v.trim().replace(',', '.')
+  if (!t) return null
+  const n = Number(t)
+  return Number.isFinite(n) ? n : null
+}
+
 interface MarketplaceRow {
   info: { id: MarketplaceId; name: string; capabilities: Array<{ capability: string; status: string }> }
   accounts: Array<{ id: number; status: string }>
 }
 
-function useProductActions(reload: () => void) {
+function useProductActions(reload: () => void, patch?: (id: number, change: Partial<Product>) => void) {
   const { run } = useAction()
   const [publish, setPublish] = useState<Product | null>(null)
   const [link, setLink] = useState<Product | null>(null)
   const actions: ProductActions = {
-    onFavorite: (p) => run('f', async () => { await call('products.favorite', { productId: p.id, on: !p.isFavorite }); reload() }, p.isFavorite ? 'Removido dos favoritos.' : 'Favoritado — preço será monitorado.'),
-    onBlock: (p) => run('b', async () => { await call('products.block', { productId: p.id, on: !p.isBlocked }); reload() }, p.isBlocked ? 'Produto desbloqueado.' : 'Produto bloqueado.'),
+    onFavorite: (p) => run('f', async () => { await call('products.favorite', { productId: p.id, on: !p.isFavorite }); patch?.(p.id, { isFavorite: !p.isFavorite }); reload() }, p.isFavorite ? 'Removido dos favoritos.' : 'Favoritado — preço será monitorado.'),
+    onBlock: (p) => run('b', async () => { await call('products.block', { productId: p.id, on: !p.isBlocked }); patch?.(p.id, { isBlocked: !p.isBlocked }); reload() }, p.isBlocked ? 'Produto desbloqueado.' : 'Produto bloqueado.'),
     onLink: (p) => setLink(p),
     onQueue: (p) => setPublish(p),
     onOpen: (p) => run('o', () => call('products.openOriginal', p.id))
@@ -85,27 +93,48 @@ export function Garimpo({ go, categories }: { go: (r: Route) => void; categories
   const [page, setPage] = useState(1)
   const [hasNext, setHasNext] = useState(false)
 
-  const filtered = useMemo(() => {
-    if (!results) return null
-    return results.filter((p) => {
-      if (q.minDiscount && (p.discountPct ?? -1) < Number(q.minDiscount)) return false
-      if (q.minCommission && (p.commissionRate ?? -1) * 100 < Number(q.minCommission)) return false
-      if (q.minRating && (p.rating ?? -1) < Number(q.minRating)) return false
-      if (q.maxPrice && (p.priceCents ?? Infinity) > (parseMoneyToCents(q.maxPrice) ?? Infinity)) return false
-      if (q.minScore && (p.score?.score ?? 0) < Number(q.minScore)) return false
+  const [terms, setTerms] = useState<string[]>([])
+  const passes = useMemo(() => {
+    const minDiscount = num(q.minDiscount)
+    const minCommission = num(q.minCommission)
+    const minRating = num(q.minRating)
+    const maxPrice = q.maxPrice.trim() ? parseMoneyToCents(q.maxPrice) : null
+    const minScore = num(q.minScore)
+    return (p: Product) => {
+      if (minDiscount !== null && (p.discountPct ?? -1) < minDiscount) return false
+      if (minCommission !== null && (p.commissionRate ?? -1) * 100 < minCommission) return false
+      if (minRating !== null && (p.rating ?? -1) < minRating) return false
+      if (maxPrice !== null && (p.priceCents ?? Infinity) > maxPrice) return false
+      if (minScore !== null && (p.score?.score ?? 0) < minScore) return false
       return true
-    })
-  }, [results, q])
+    }
+  }, [q])
+  const filtersActive = [q.minDiscount, q.minCommission, q.minRating, q.maxPrice, q.minScore].some((v) => v.trim())
+  const filtered = useMemo(() => (results ? results.filter(passes) : null), [results, passes])
 
+  /** Busca; com filtros ativos carrega até 3 páginas automaticamente para encontrar mais produtos que atendam. */
   const search = (pg = 1) =>
     run('s', async () => {
-      const r = await call<{ items: Product[]; hasNextPage: boolean }>('products.search', { marketplace: q.marketplace, keyword: q.keyword || undefined, sort: q.sort, page: pg, category: q.category || undefined })
-      setResults(pg === 1 ? r.items : [...(results ?? []), ...r.items])
-      setHasNext(r.hasNextPage)
-      setPage(pg)
+      let all = pg === 1 ? [] : [...(results ?? [])]
+      let next = false
+      let current = pg
+      for (let i = 0; i < (filtersActive ? 3 : 1); i++) {
+        const r = await call<{ items: Product[]; hasNextPage: boolean; searchedTerms: string[] }>('products.search', { marketplace: q.marketplace, keyword: q.keyword.trim() || undefined, sort: q.sort, page: current, category: q.category || undefined })
+        const ids = new Set(all.map((p) => p.id))
+        all = [...all, ...r.items.filter((p) => !ids.has(p.id))]
+        next = r.hasNextPage
+        setTerms(r.searchedTerms)
+        if (!next || all.filter(passes).length >= 12) break
+        current++
+      }
+      setResults(all)
+      setHasNext(next)
+      setPage(current)
     })
 
-  const { actions, modals } = useProductActions(() => void search(1))
+  // Favoritar/bloquear atualiza só o card, sem refazer a busca
+  const patch = (id: number, change: Partial<Product>) => setResults((r) => (r ? r.map((p) => (p.id === id ? { ...p, ...change } : p)) : r))
+  const { actions, modals } = useProductActions(() => undefined, patch)
 
   return (
     <Page title="Garimpo inteligente" subtitle="Busca produtos reais nas APIs oficiais conectadas, salva no catálogo e calcula o Zaion Offer Score.">
@@ -124,7 +153,7 @@ export function Garimpo({ go, categories }: { go: (r: Route) => void; categories
           <Field label="Palavra-chave" className="col-span-2">
             <Input value={q.keyword} onChange={(e) => setQ({ ...q, keyword: e.target.value })} placeholder="ex.: fone bluetooth" onKeyDown={(e) => e.key === 'Enter' && void search(1)} />
           </Field>
-          <Field label="Categoria (para o catálogo)">
+          <Field label="Categoria" hint={q.keyword.trim() ? 'Com palavra-chave, a categoria só organiza o catálogo' : 'Sem palavra-chave, busca pelos termos da categoria'}>
             <Select value={q.category} onChange={(e) => setQ({ ...q, category: e.target.value })} options={[{ value: '', label: 'Não definir' }, ...categories.map((c) => ({ value: c, label: c }))]} />
           </Field>
           <Field label="Ordenar por">
@@ -145,7 +174,7 @@ export function Garimpo({ go, categories }: { go: (r: Route) => void; categories
       {filtered && (
         <>
           <div className="flex items-center justify-between">
-            <div className="text-sm text-muted">{filtered.length} de {results!.length} produtos atendem aos filtros</div>
+            <div className="text-sm text-muted">{filtered.length} de {results!.length} produtos atendem aos filtros{terms.length > 0 && <> · buscado: {terms.map((t) => `“${t}”`).join(', ')}</>}</div>
             <Tabs value={view} onChange={setView} tabs={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Tabela' }]} />
           </div>
           {filtered.length ? (view === 'cards' ? <ProductGrid items={filtered} actions={actions} /> : <ProductTable items={filtered} actions={actions} />) : <Empty icon={<Pickaxe />} title="Nenhum produto atende aos filtros" />}
@@ -160,7 +189,7 @@ export function Garimpo({ go, categories }: { go: (r: Route) => void; categories
 // ───────────── Catálogo / Favoritos ─────────────
 export function Catalog({ favoritesOnly, categories }: { favoritesOnly?: boolean; categories: readonly string[] }) {
   const [f, setF] = useState({ search: '', marketplaceId: '', category: '', minScore: '', includeBlocked: false })
-  const args = { search: f.search || undefined, marketplaceId: f.marketplaceId || undefined, category: f.category || undefined, minScore: f.minScore ? Number(f.minScore) : undefined, favoritesOnly, includeBlocked: f.includeBlocked }
+  const args = { search: f.search || undefined, marketplaceId: f.marketplaceId || undefined, category: f.category || undefined, minScore: f.minScore.trim() && Number.isFinite(Number(f.minScore.replace(',', '.'))) ? Number(f.minScore.replace(',', '.')) : undefined, favoritesOnly, includeBlocked: f.includeBlocked }
   const { data, error, loading, reload } = useQuery<Product[]>('products.list', args)
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [manual, setManual] = useState(false)

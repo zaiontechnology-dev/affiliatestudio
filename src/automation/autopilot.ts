@@ -10,6 +10,7 @@ import { factsFromCopyData, generateAiCopy } from '../intelligence/ai-copy'
 import { sanitizeSubIds } from '../core/urls'
 import { addMinutes, backoffDelayMs, isWithinWindow, localParts, parseHHMM, startOfLocalDayUtc } from '../core/schedule'
 import { redactString } from '../security/redact'
+import { CATEGORY_SEARCH_TERMS } from '../shared/brand'
 import type { Campaign, ChannelId, Destination, MarketplaceId, Product, ProductInput, QueueItem } from '../shared/types'
 
 export interface Notifier {
@@ -143,12 +144,18 @@ export class Autopilot {
       if (!supports(connector.info, 'searchProducts')) continue
       const cred = this.credentialsFor(mk)
       if (!cred) continue
-      const keywords = c.keywords.length ? this.rotate(c.keywords, c.id, 2) : [undefined]
-      for (const kw of keywords) {
+      // Termos de busca: palavras-chave da campanha; sem elas, termos reais das categorias (nunca só etiqueta).
+      const catTerms = c.categories.flatMap((cat) => (CATEGORY_SEARCH_TERMS[cat] ?? [cat]).map((t) => ({ term: t, cat })))
+      const pool: Array<{ term: string | undefined; cat: string | null }> = c.keywords.length
+        ? c.keywords.map((k) => ({ term: k, cat: c.categories.length === 1 ? c.categories[0]! : null }))
+        : catTerms.length
+          ? catTerms
+          : [{ term: undefined, cat: null }]
+      for (const { term, cat } of this.rotate(pool, c.id, 2)) {
         try {
-          const res = await connector.searchProducts(cred.creds, { keyword: kw, sort: 'sales', limit: 30 })
+          const res = await connector.searchProducts(cred.creds, { keyword: term, sort: 'sales', limit: 30 })
           for (const p of res.items) {
-            this.repo.upsertProduct({ ...p, category: p.category ?? (c.categories.length === 1 ? c.categories[0] : null) })
+            this.repo.upsertProduct({ ...p, category: p.category ?? cat })
             found++
           }
           this.repo.setAccountStatus(cred.accountId, 'connected', { synced: true })

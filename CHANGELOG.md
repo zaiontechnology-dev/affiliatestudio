@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.5 — 2026-12-04
+### Corrigido
+- **Garimpo e AutoPilot: categoria agora busca de verdade.** Antes, sem palavra-chave, a categoria só etiquetava os mais vendidos gerais (ex.: roupas marcadas como “Saúde e bem-estar”). Agora a busca usa termos reais da categoria (ex.: vitamina, massageador, suplemento).
+- Categorias de produtos da Shopee etiquetados incorretamente são limpas na atualização (migration v3); novas buscas reetiquetam corretamente.
+- Filtros numéricos aceitam vírgula (ex.: avaliação 4,5).
+- Com filtros ativos, o Garimpo carrega até 3 páginas automaticamente para encontrar mais produtos que atendam.
+- Favoritar/bloquear no Garimpo não refaz mais a busca.
+
 ## 1.0.4 — 2026-12-04
 ### Adicionado
 - **WhatsApp via Evolution API** (não oficial, servidor do proprietário em VPS): publicação automática nos grupos comuns; teste de conexão (instância conectada), “Buscar meus grupos”, verificação do grupo, envio de imagem/vídeo/texto; aceite de risco obrigatório e registrado em auditoria; intervalo mínimo de 10 min por grupo. Rotas conferidas no código da Evolution API v2.3.8.

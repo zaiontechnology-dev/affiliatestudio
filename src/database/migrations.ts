@@ -437,5 +437,12 @@ CREATE INDEX idx_media_product ON media_assets(product_id, created_at);
 
 ALTER TABLE publication_queue ADD COLUMN media_asset_id INTEGER REFERENCES media_assets(id) ON DELETE SET NULL;
 `
+  },
+  {
+    version: 3,
+    name: 'reset_mislabeled_api_categories',
+    // Até a v1.0.4 a busca por categoria sem palavra-chave apenas etiquetava os mais vendidos gerais
+    // com a categoria escolhida. Categorias de produtos vindos da API são limpas; novas buscas reetiquetam corretamente.
+    sql: `UPDATE products SET category_id = NULL WHERE data_source = 'api';`
   }
 ]
