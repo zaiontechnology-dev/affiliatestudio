@@ -150,11 +150,12 @@ function ConnectMarketplaceModal({ info, onClose }: { info: MarketplaceInfo | nu
 // ───────────── Canais ─────────────
 interface ProviderInfo { id: ChannelId; name: string; official: boolean; automatic: boolean; summary: string; requirements: string[]; credentialFields: Array<{ key: string; label: string; secret: boolean; placeholder?: string }> }
 
-function ChannelAccounts({ channel }: { channel: ChannelId }) {
+function ChannelAccounts({ channel, requireRisk }: { channel: ChannelId; requireRisk?: boolean }) {
   const { data: providers } = useQuery<ProviderInfo[]>('channels.providers')
   const { data: accounts, reload } = useQuery<ChannelAccount[]>('channels.accounts')
-  const [label, setLabel] = useState(channel === 'telegram' ? 'Bot de ofertas' : 'Meu WhatsApp')
+  const [label, setLabel] = useState(channel === 'telegram' ? 'Bot de ofertas' : channel === 'whatsapp_evolution' ? 'WhatsApp Evolution' : 'Meu WhatsApp')
   const [creds, setCreds] = useState<Record<string, string>>({})
+  const [risk, setRisk] = useState(false)
   const { run, busy } = useAction()
   const { confirm } = useFeedback()
   const p = providers?.find((x) => x.id === channel)
@@ -173,7 +174,12 @@ function ChannelAccounts({ channel }: { channel: ChannelId }) {
               <Input type={f.secret ? 'password' : 'text'} autoComplete="off" placeholder={f.placeholder} value={creds[f.key] ?? ''} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
             </Field>
           ))}
-          <Button variant="primary" loading={busy === 'c'} onClick={() => run('c', async () => { const r = await call<{ ok: boolean; message: string }>('channels.connect', { channel, label, credentials: creds }); setCreds({}); void reload(); if (!r.ok) throw new Error(r.message); return r }, (r) => r.message)}>
+          {requireRisk && (
+            <div className="rounded-lg border border-bad/40 bg-bad/5 p-3">
+              <Toggle checked={risk} onChange={setRisk} label={<span className="text-sm">Entendo que esta integração <strong>não é oficial</strong>, viola os termos do WhatsApp e que o número conectado <strong>pode ser banido</strong>. Assumo esse risco.</span>} />
+            </div>
+          )}
+          <Button variant="primary" disabled={requireRisk && !risk} loading={busy === 'c'} onClick={() => run('c', async () => { const r = await call<{ ok: boolean; message: string }>('channels.connect', { channel, label, credentials: creds, acknowledgeRisk: requireRisk ? risk : undefined }); setCreds({}); void reload(); if (!r.ok) throw new Error(r.message); return r }, (r) => r.message)}>
             {p.credentialFields.length ? 'Conectar e validar' : 'Ativar'}
           </Button>
         </div>
@@ -216,10 +222,15 @@ export function WhatsAppPage({ go }: { go: (r: Route) => void }) {
       <Card title="Situação da integração (verificada em nov/2026)">
         <div className="grid gap-4 md:grid-cols-3 text-sm">
           <div><Badge tone="ok">Disponível</Badge><div className="mt-2 font-medium">Modo assistido</div><p className="mt-1 text-muted">Para grupos tradicionais. O Zaion prepara a mensagem, copia para a área de transferência e notifica no horário. Você cola e publica. Confirme depois na fila.</p></div>
-          <div><Badge tone="warn">Depende de aprovação</Badge><div className="mt-2 font-medium">Cloud API · Groups API</div><p className="mt-1 text-muted">Exige Official Business Account (OBA). Só publica em grupos <strong className="text-fg">criados pela sua empresa via API</strong>, com participantes que entram por convite. Cobrança por mensagem.</p></div>
-          <div><Badge tone="bad">Não suportado</Badge><div className="mt-2 font-medium">Automação de grupos existentes</div><p className="mt-1 text-muted">Não há API oficial para publicar automaticamente em grupos comuns já existentes. Bibliotecas não oficiais violam os termos e arriscam banimento — não são usadas.</p></div>
+          <div><Badge tone="warn">Depende de aprovação</Badge><div className="mt-2 font-medium">Cloud API · Groups API</div><p className="mt-1 text-muted">Exige Official Business Account (OBA). Só publica em grupos <strong className="text-fg">criados pela sua empresa via API</strong>, com no máximo <strong className="text-fg">8 participantes</strong> (segundo fontes de terceiros). Não serve para grupos de ofertas.</p></div>
+          <div><Badge tone="bad">Não oficial · risco</Badge><div className="mt-2 font-medium">Automação de grupos existentes</div><p className="mt-1 text-muted">Não há API oficial para isso. Disponível pela <strong className="text-fg">Evolution API</strong> (abaixo), que viola os termos do WhatsApp e pode levar ao banimento do número. Uso por sua conta e risco.</p></div>
         </div>
       </Card>
+      <h2 className="pt-2 text-sm font-semibold">Evolution API (automático, não oficial)</h2>
+      <Notice tone="warn" title="Risco de banimento">
+        A Evolution API conecta seu número como o WhatsApp Web e publica automaticamente nos seus grupos comuns. <strong>Não é oficial</strong>: o WhatsApp pode banir o número. Use um número dedicado, publique apenas em grupos com membros que aceitaram receber ofertas e mantenha intervalos de 30 min ou mais. O Zaion não usa nenhuma técnica para burlar o antispam do WhatsApp.
+      </Notice>
+      <ChannelAccounts channel="whatsapp_evolution" requireRisk />
       <h2 className="pt-2 text-sm font-semibold">Modo assistido</h2>
       <ChannelAccounts channel="whatsapp_assisted" />
       <h2 className="pt-2 text-sm font-semibold">WhatsApp Cloud API (Groups API)</h2>
@@ -238,8 +249,10 @@ export function Destinations({ categories }: { categories: readonly string[] }) 
   const { data: audiences, reload: reloadAud } = useQuery<AudienceProfile[]>('audiences.list')
   const [edit, setEdit] = useState<(typeof emptyDest & { id?: number }) | null>(null)
   const [aud, setAud] = useState<{ id?: number; name: string; description: string; categories: string[]; keywords: string; maxPrice: string } | null>(null)
+  const [groups, setGroups] = useState<Array<{ id: string; subject: string; size: number | null; announce: boolean | null }> | null>(null)
   const { run, busy } = useAction()
   const { confirm } = useFeedback()
+  const editChannel = accounts?.find((a) => a.id === edit?.channelAccountId)?.channelId
   return (
     <Page title="Grupos e canais" subtitle="Somente destinos autorizados, cujos membros aderiram ao recebimento de ofertas. Cada destino tem horários, frequência e limite diário próprios."
       actions={<Button variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!accounts?.length} onClick={() => setEdit({ ...emptyDest, channelAccountId: accounts?.[0]?.id ?? 0 })}>Novo destino</Button>}>
@@ -293,8 +306,20 @@ export function Destinations({ categories }: { categories: readonly string[] }) 
         {edit && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Conexão" className="col-span-2"><Select value={edit.channelAccountId} onChange={(e) => setEdit({ ...edit, channelAccountId: Number(e.target.value) })} options={(accounts ?? []).map((a) => ({ value: a.id, label: `${a.label} · ${CHANNEL_NAMES[a.channelId]}` }))} /></Field>
+            {editChannel === 'whatsapp_evolution' && (
+              <div className="col-span-2 space-y-2">
+                <Button size="sm" loading={busy === 'lg'} onClick={() => run('lg', async () => setGroups(await call('channels.listGroups', edit.channelAccountId)))}>Buscar meus grupos</Button>
+                {groups && (
+                  <Select
+                    value={edit.externalId}
+                    onChange={(e) => { const g = groups.find((x) => x.id === e.target.value); if (g) setEdit({ ...edit, externalId: g.id, name: edit.name || g.subject }) }}
+                    options={[{ value: '', label: `Escolha um grupo (${groups.length})…` }, ...groups.map((g) => ({ value: g.id, label: `${g.subject}${g.size ? ` · ${g.size} membros` : ''}${g.announce ? ' · só admins' : ''}` }))]}
+                  />
+                )}
+              </div>
+            )}
             <Field label="Nome"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <Field label="Identificador" hint="Telegram: @canal ou ID -100…; WhatsApp assistido: nome do grupo"><Input value={edit.externalId} onChange={(e) => setEdit({ ...edit, externalId: e.target.value })} /></Field>
+            <Field label="Identificador" hint="Telegram: @canal ou ID -100…; WhatsApp assistido: nome do grupo; Evolution: ID do grupo (…@g.us)"><Input value={edit.externalId} onChange={(e) => setEdit({ ...edit, externalId: e.target.value })} /></Field>
             <Field label="Horário inicial"><Input type="time" value={edit.allowedStart} onChange={(e) => setEdit({ ...edit, allowedStart: e.target.value })} /></Field>
             <Field label="Horário final"><Input type="time" value={edit.allowedEnd} onChange={(e) => setEdit({ ...edit, allowedEnd: e.target.value })} /></Field>
             <Field label="Intervalo mínimo (min)"><Input type="number" min={5} value={edit.minIntervalMinutes} onChange={(e) => setEdit({ ...edit, minIntervalMinutes: Number(e.target.value) })} /></Field>

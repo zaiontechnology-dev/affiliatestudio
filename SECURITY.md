@@ -23,6 +23,7 @@
 | LGPD / consentimento | Destino exige confirmação explícita de autorização; sem coleta de contatos; sem disparos em massa |
 
 ## Riscos conhecidos
+- **Evolution API (não oficial)**: risco de banimento do número pelo WhatsApp; API key trafega sem criptografia se o servidor não usar HTTPS (o app avisa). Aceite de risco registrado em auditoria.
 - `safeStorage` síncrono está deprecado no Electron 45 (ainda funcional) → migrar para API assíncrona.
 - Sem assinatura de código: SmartScreen pode alertar. Não desative proteções do Windows; obtenha certificado para distribuição.
 - `npm audit` reporta avisos em dependências de desenvolvimento (cadeia de build); revisar antes de distribuir comercialmente.

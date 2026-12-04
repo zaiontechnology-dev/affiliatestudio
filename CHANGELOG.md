@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.0.4 — 2026-12-04
+### Adicionado
+- **WhatsApp via Evolution API** (não oficial, servidor do proprietário em VPS): publicação automática nos grupos comuns; teste de conexão (instância conectada), “Buscar meus grupos”, verificação do grupo, envio de imagem/vídeo/texto; aceite de risco obrigatório e registrado em auditoria; intervalo mínimo de 10 min por grupo. Rotas conferidas no código da Evolution API v2.3.8.
+### Decisão registrada
+- O prompt original vetava meios não oficiais para o WhatsApp. Em 2026-12-04 o proprietário optou pela Evolution API ciente do risco de banimento do número (a Groups API oficial limita grupos a 8 participantes, inviável para ofertas).
+
 ## 1.0.3 — 2026-12-04
 ### Adicionado
 - **Agente de Copy** (Automação → Agente de Copy): *Comportamento* (instruções de estilo), *Conhecimento* (bases editáveis com nome, descrição e conteúdo, ativar/desativar; teto de 12.000 caracteres enviados à IA) e *Proibido e bloqueios* (palavras proibidas nas mensagens e termos/marcas bloqueados em produtos).

@@ -12,6 +12,7 @@ import { importProductsCsv, toCsv } from '../services/csv'
 import { applyRetention, createBackup, listBackups, stageRestore, verifyBackupFile } from '../services/backup'
 import { generateAiCopy, hardwareReport, ollamaStatus, factsFromCopyData, KNOWLEDGE_CHAR_LIMIT } from '../intelligence/ai-copy'
 import { generateVideoGoogleVeo, VIDEO_PROVIDERS } from '../intelligence/video'
+import { WhatsAppEvolutionProvider } from '../integrations/channels/whatsapp/evolution-provider'
 import { existsSync } from 'node:fs'
 import { integrityCheck } from '../database/db'
 import { addMinutes, startOfLocalDayUtc } from '../core/schedule'
@@ -25,7 +26,7 @@ import type { ChannelId, DashboardSummary, MarketplaceId, Product, QueueStatus }
  */
 
 const marketplaceId = z.enum(['shopee', 'mercado-livre', 'shein', 'amazon', 'aliexpress', 'magalu', 'temu', 'manual'])
-const channelId = z.enum(['telegram', 'whatsapp_assisted', 'whatsapp_cloud'])
+const channelId = z.enum(['telegram', 'whatsapp_assisted', 'whatsapp_cloud', 'whatsapp_evolution'])
 const id = z.number().int().positive()
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const safeUrl = z.string().max(2000).refine(isSafeHttpUrl, 'URL inválida')
@@ -447,9 +448,12 @@ export function createApi(ctx: AppContext, hooks: ApiHooks) {
     'channels.providers': () => Object.values(providers).map((p) => p.info),
     'channels.accounts': () => repo.listChannelAccounts(),
     'channels.connect': async (a) => {
-      const { channel, label, credentials } = z
-        .object({ channel: channelId, label: shortText.min(1), credentials: z.record(z.string(), z.string().max(1000)) })
+      const { channel, label, credentials, acknowledgeRisk } = z
+        .object({ channel: channelId, label: shortText.min(1), credentials: z.record(z.string(), z.string().max(1000)), acknowledgeRisk: z.boolean().optional() })
         .parse(a)
+      if (channel === 'whatsapp_evolution' && acknowledgeRisk !== true)
+        throw new Error('Confirme que entende os riscos da integração não oficial (banimento do número) para continuar.')
+      if (channel === 'whatsapp_evolution') repo.audit('channel.evolution_risk_accepted', 'channel_accounts', label)
       const provider = providers[channel]
       let ref: string | null = null
       if (provider.info.credentialFields.length) {
@@ -484,8 +488,17 @@ export function createApi(ctx: AppContext, hooks: ApiHooks) {
 
     // ───── destinos ─────
     'destinations.list': () => repo.listDestinations(),
+    'channels.listGroups': async (a) => {
+      const acc = repo.getChannelAccount(id.parse(a))
+      if (acc.channelId !== 'whatsapp_evolution') throw new Error('Listagem de grupos disponível apenas para a Evolution API.')
+      const creds = acc.secretRef ? (secrets.get(acc.secretRef) ?? {}) : {}
+      return (providers.whatsapp_evolution as WhatsAppEvolutionProvider).listGroups(creds)
+    },
     'destinations.save': (a) => {
       const d = destinationSchema.parse(a)
+      // Segurança para a integração não oficial: intervalo mínimo de 10 min por grupo
+      if (repo.getChannelAccount(d.channelAccountId).channelId === 'whatsapp_evolution' && d.minIntervalMinutes < 10)
+        throw new Error('Para a Evolution API o intervalo mínimo por grupo é de 10 minutos.')
       const did = repo.saveDestination(d)
       repo.audit(d.id ? 'destination.update' : 'destination.create', 'destinations', did, { consent: d.consentConfirmed })
       return did

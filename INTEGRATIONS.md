@@ -38,3 +38,11 @@ Fontes: [Groups API](https://developers.facebook.com/documentation/business-mess
 - Cobrança por segundo de vídeo (preços não verificados em fonte oficial nesta sessão; consulte a página de preços do Google Cloud). O app confirma antes de cada geração.
 - Arquivos salvos em `%APPDATA%\Zaion Affiliate Studio\media\`.
 - Status: **implementado e testado com fixtures; não validado com chave real**.
+
+## WhatsApp — Evolution API (não oficial) — adicionada em 2026-12-04 por decisão do proprietário
+- Servidor Evolution API v2 hospedado pelo proprietário (VPS). Conecta um número via QR Code (protocolo WhatsApp Web/Baileys).
+- **Risco**: viola os Termos do WhatsApp; o número pode ser banido. Recomendado número dedicado, grupos com membros que aceitaram ofertas, intervalos ≥ 30 min.
+- No Zaion: *WhatsApp → Evolution API* → URL do servidor, nome da instância, API key (criptografada) + aceite de risco → *Grupos e canais → Novo destino → Buscar meus grupos*.
+- Sem técnicas de evasão de antispam. Limites do Zaion (intervalo, janela, limite diário, 1 envio por destino por ciclo) continuam valendo.
+- Groups API oficial (Meta): segundo fontes de terceiros, máx. 8 participantes por grupo, exige OBA e grupos criados via API — inviável para grupos de ofertas.
+- Status: **implementado e testado com fixtures; não validado com servidor real**.

@@ -47,6 +47,7 @@ Legenda: **Validado** (testado em condição real) · **Testado** (testes automa
 | Mercado Livre, SHEIN, Amazon, AliExpress, Magalu, Temu | Pendente (CSV/manual funcionam) |
 | Telegram Bot API | Testado com fixtures · Dependente de credenciais |
 | WhatsApp modo assistido | Testado (E2E) |
+| WhatsApp via Evolution API (não oficial, decisão do proprietário) | Testado com fixtures · Dependente do servidor VPS do proprietário |
 | WhatsApp Cloud API (Groups) | Implementado · Dependente de aprovação OBA |
 | Zaion Offer Score | Testado |
 | Zaion AutoPilot (campanhas, fila, modos, recuperação) | Testado |

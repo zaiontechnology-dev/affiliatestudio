@@ -177,7 +177,7 @@ export interface OfferScoreResult {
   breakdown: Array<{ criterion: keyof ScoreWeights; available: boolean; value: number | null; weight: number }>
 }
 
-export type ChannelId = 'telegram' | 'whatsapp_assisted' | 'whatsapp_cloud'
+export type ChannelId = 'telegram' | 'whatsapp_assisted' | 'whatsapp_cloud' | 'whatsapp_evolution'
 
 export interface ChannelAccount {
   id: number

@@ -10,7 +10,7 @@
 | 5 | Interface profissional | Implementado |
 | 6 | Banco e segurança | Testado |
 | 7 | Expansão | Price Radar, Analytics, Smart Copy, IA: implementados · ML/SHEIN/Amazon/AliExpress/Magalu/Temu: **pendentes** |
-| 8 | Testes | 94 testes automatizados + E2E no app real · testes no Windows pendentes |
+| 8 | Testes | 105 testes automatizados + E2E no app real · testes no Windows pendentes |
 | 9 | Distribuição Windows | `.exe` empacotado + `.zip` · NSIS/portátil **bloqueados no Linux sem Wine** |
 
 ## Próximas tarefas (ordem)

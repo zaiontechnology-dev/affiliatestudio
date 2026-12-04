@@ -4,6 +4,7 @@ import { SecretStore, TestOnlyCipher } from '../src/security/secret-store'
 import { ConnectorRegistry } from '../src/integrations/marketplaces/registry'
 import type { DistributionProvider, OutgoingMessage, SendResult } from '../src/integrations/channels/types'
 import { WhatsAppAssistedProvider, WhatsAppCloudProvider } from '../src/integrations/channels/whatsapp/whatsapp-providers'
+import { WhatsAppEvolutionProvider } from '../src/integrations/channels/whatsapp/evolution-provider'
 import { Autopilot } from '../src/automation/autopilot'
 import type { ProductInput } from '../src/shared/types'
 
@@ -62,7 +63,7 @@ export function setup(nowIso = '2026-11-24T15:00:00.000Z') {
     repo,
     secrets,
     connectors,
-    providers: { telegram, whatsapp_assisted: new WhatsAppAssistedProvider(), whatsapp_cloud: new WhatsAppCloudProvider() },
+    providers: { telegram, whatsapp_assisted: new WhatsAppAssistedProvider(), whatsapp_cloud: new WhatsAppCloudProvider(), whatsapp_evolution: new WhatsAppEvolutionProvider() },
     notifier: { notify: (t, b) => notes.push(`${t}: ${b}`) },
     now: () => now
   })

@@ -67,6 +67,7 @@ export class Repository {
       insCh.run('telegram', 'Telegram')
       insCh.run('whatsapp_assisted', 'WhatsApp (modo assistido)')
       insCh.run('whatsapp_cloud', 'WhatsApp Cloud API')
+      insCh.run('whatsapp_evolution', 'WhatsApp (Evolution API)')
       const insCat = this.db.prepare('INSERT OR IGNORE INTO product_categories (name) VALUES (?)')
       for (const c of CATEGORIES) insCat.run(c)
       const insT = this.db.prepare('INSERT OR IGNORE INTO message_templates (name, style, body, is_builtin) VALUES (?, ?, ?, 1)')

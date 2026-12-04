@@ -53,5 +53,6 @@ export const MARKETPLACE_NAMES: Record<string, string> = {
 export const CHANNEL_NAMES: Record<string, string> = {
   telegram: 'Telegram',
   whatsapp_assisted: 'WhatsApp (assistido)',
-  whatsapp_cloud: 'WhatsApp Cloud API'
+  whatsapp_cloud: 'WhatsApp Cloud API',
+  whatsapp_evolution: 'WhatsApp (Evolution)'
 }

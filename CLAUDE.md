@@ -40,7 +40,7 @@ Price Radar, Analytics, backup e segurança. Slogan: *Inteligência que transfor
 6. Fila: transições atômicas (compare-and-set), chave de idempotência única; `sending` interrompido → `unknown` (nunca reenviado automaticamente); atrasados além da tolerância → `expired` (sem disparo em lote).
 7. Destino: janela de horário, intervalo mínimo, limite diário e **consentimento confirmado** obrigatórios; no máximo 1 envio por destino por ciclo.
 8. Toda mensagem contém a identificação publicitária configurada.
-9. WhatsApp: grupos tradicionais = **modo assistido** (copiar + notificar + confirmar manualmente). Cloud API só para grupos criados via Groups API (OBA). Nada de bibliotecas não oficiais.
+9. WhatsApp: grupos tradicionais = **modo assistido** ou **Evolution API** (não oficial, servidor do proprietário em VPS; adicionada por decisão explícita do proprietário em 2026-12-04, com aceite de risco obrigatório no app e intervalo mínimo de 10 min por grupo). Cloud API/Groups API só serve para grupos de até 8 participantes criados via API (OBA). **Nunca** implementar técnicas de evasão de antispam (simular digitação, rotação de números etc.).
 10. Nenhuma mensagem real de teste sem confirmação explícita na interface.
 
 ## Padrões de código

@@ -7,6 +7,7 @@ import { SecretStore, type Cipher } from '../security/secret-store'
 import { ConnectorRegistry } from '../integrations/marketplaces/registry'
 import { TelegramProvider } from '../integrations/channels/telegram/telegram-provider'
 import { WhatsAppAssistedProvider, WhatsAppCloudProvider } from '../integrations/channels/whatsapp/whatsapp-providers'
+import { WhatsAppEvolutionProvider } from '../integrations/channels/whatsapp/evolution-provider'
 import type { DistributionProvider } from '../integrations/channels/types'
 import { Autopilot, type Notifier } from '../automation/autopilot'
 import { applyPendingRestore } from '../services/backup'
@@ -73,7 +74,8 @@ export function createContext(notifier: Notifier): AppContext {
   const providers: Record<ChannelId, DistributionProvider> = {
     telegram: new TelegramProvider(),
     whatsapp_assisted: new WhatsAppAssistedProvider(),
-    whatsapp_cloud: new WhatsAppCloudProvider()
+    whatsapp_cloud: new WhatsAppCloudProvider(),
+    whatsapp_evolution: new WhatsAppEvolutionProvider()
   }
   const autopilot = new Autopilot({ repo, secrets, connectors, providers, notifier })
   return { paths, db, repo, secrets, connectors, providers, autopilot }
