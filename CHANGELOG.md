@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 1.0.3 — 2026-12-04
+### Adicionado
+- **Agente de Copy** (Automação → Agente de Copy): *Comportamento* (instruções de estilo), *Conhecimento* (bases editáveis com nome, descrição e conteúdo, ativar/desativar; teto de 12.000 caracteres enviados à IA) e *Proibido e bloqueios* (palavras proibidas nas mensagens e termos/marcas bloqueados em produtos).
+- IA opcional também no **AutoPilot** (com fallback automático para o template quando a resposta é rejeitada).
+- **Ferramentas** (Sistema → Ferramentas): imagem do produto → vídeo curto com **Google Veo** (Gemini Platform/Vertex AI, modo Express com chave do Google Cloud). Duração 4–8 s, vertical 9:16 ou horizontal 16:9, confirmação de custo antes de gerar. Runway e vídeo da OpenAI listados como “em breve”.
+- Vídeo anexável a publicações na Fila; Telegram envia o vídeo com legenda (sendVideo); WhatsApp assistido abre a pasta do vídeo no horário.
+- Migration v2: `knowledge_bases`, `media_assets`, `publication_queue.media_asset_id`.
+### Corrigido
+- Tela Configurações não sobrescreve agente, bloqueios e vídeo.
+
 ## 1.0.2 — 2026-12-04
 ### Corrigido
 - Inteligência artificial: um único botão **Salvar** grava provedor, modelo e chave; indicador "Chave salva" e linha "Ativo agora" mostram o que está em uso (antes, salvar só a chave deixava a IA desativada).

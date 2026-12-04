@@ -3,14 +3,16 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AppContext } from './context'
 import { computeOfferScore, audienceMatch } from '../core/offer-score'
-import { buildVariables, renderOfferMessage, unknownVariables, TEMPLATE_VARIABLES } from '../core/smart-copy'
+import { renderOfferMessage, unknownVariables, TEMPLATE_VARIABLES } from '../core/smart-copy'
 import { detectMarketplace, isSafeHttpUrl, normalizeUrl, parseShopeeIds, sanitizeSubIds } from '../core/urls'
 import { ConnectorError, supports } from '../integrations/marketplaces/types'
 import { SecretUnavailableError } from '../security/secret-store'
 import { redactString } from '../security/redact'
 import { importProductsCsv, toCsv } from '../services/csv'
 import { applyRetention, createBackup, listBackups, stageRestore, verifyBackupFile } from '../services/backup'
-import { generateAiCopy, hardwareReport, ollamaStatus, type AiFacts } from '../intelligence/ai-copy'
+import { generateAiCopy, hardwareReport, ollamaStatus, factsFromCopyData, KNOWLEDGE_CHAR_LIMIT } from '../intelligence/ai-copy'
+import { generateVideoGoogleVeo, VIDEO_PROVIDERS } from '../intelligence/video'
+import { existsSync } from 'node:fs'
 import { integrityCheck } from '../database/db'
 import { addMinutes, startOfLocalDayUtc } from '../core/schedule'
 import { formatBRL, formatPct } from '../shared/money'
@@ -97,7 +99,22 @@ const settingsSchema = z
       model: z.string().max(100)
     }),
     disclosureText: z.string().trim().min(5).max(300),
-    notificationsEnabled: z.boolean()
+    notificationsEnabled: z.boolean(),
+    copyAgent: z.object({
+      behavior: z.string().max(4000),
+      forbiddenTerms: z.array(z.string().trim().max(80)).max(200),
+      useAiInAutopilot: z.boolean(),
+      autopilotStyle: z.string().max(40)
+    }),
+    blockedTerms: z.array(z.string().trim().max(80)).max(500),
+    video: z.object({
+      provider: z.enum(['none', 'google_veo']),
+      model: z.string().trim().max(100),
+      durationSeconds: z.number().int().min(2).max(10),
+      aspectRatio: z.enum(['9:16', '16:9']),
+      generateAudio: z.boolean(),
+      prompt: z.string().trim().min(10).max(1500)
+    })
   })
   .partial()
 
@@ -107,6 +124,8 @@ export interface ApiHooks {
   openExternal(url: string): Promise<void>
   showSaveDialog(defaultName: string, filters: Array<{ name: string; extensions: string[] }>): Promise<string | null>
   showOpenDialog(filters: Array<{ name: string; extensions: string[] }>): Promise<string | null>
+  showItemInFolder(path: string): void
+  openPath(path: string): Promise<void>
   readTextFile(path: string): string
   isOnline(): boolean | null
   gpuInfo(): Promise<string | null>
@@ -565,7 +584,7 @@ export function createApi(ctx: AppContext, hooks: ApiHooks) {
       if (!link) throw new Error('Gere ou cadastre um link de afiliado para este produto primeiro.')
       const s = repo.getSettings()
       const coupon = repo.activeCouponForProduct(p.id)
-      const vars = buildVariables({
+      const facts = factsFromCopyData({
         title: p.title,
         marketplaceName: connectors.get(p.marketplaceId).info.name,
         priceCents: p.priceCents,
@@ -579,21 +598,113 @@ export function createApi(ctx: AppContext, hooks: ApiHooks) {
         validUntil: null,
         disclosure: s.disclosureText
       })
-      const facts: AiFacts = {
-        produto: vars.produto ?? p.title,
-        marketplace: vars.marketplace ?? '',
-        preco_atual: vars.preco_atual,
-        preco_anterior: vars.preco_anterior,
-        desconto: vars.desconto,
-        cupom: vars.cupom,
-        avaliacao: vars.avaliacao,
-        frete: vars.frete,
-        link_afiliado: link.affiliateUrl,
-        identificacao_publicitaria: s.disclosureText
-      }
       let apiKey: string | undefined
       if (s.ai.provider === 'openai' || s.ai.provider === 'anthropic') apiKey = secrets.get(`ai:${s.ai.provider}`)?.apiKey
-      return generateAiCopy({ provider: s.ai.provider, model: s.ai.model, ollamaUrl: s.ai.ollamaUrl, apiKey }, facts, style)
+      return generateAiCopy(
+        {
+          provider: s.ai.provider,
+          model: s.ai.model,
+          ollamaUrl: s.ai.ollamaUrl,
+          apiKey,
+          agent: {
+            behavior: s.copyAgent.behavior,
+            knowledge: repo.listKnowledge(true).map((k) => ({ name: k.name, content: k.content })),
+            forbiddenTerms: s.copyAgent.forbiddenTerms
+          }
+        },
+        facts,
+        style
+      )
+    },
+
+    // ───── Agente de Copy: bases de conhecimento ─────
+    'knowledge.list': () => ({ items: repo.listKnowledge(), charLimit: KNOWLEDGE_CHAR_LIMIT }),
+    'knowledge.save': (a) => {
+      const k = z
+        .object({ id: id.optional(), name: z.string().trim().min(1).max(120), description: z.string().max(500), content: z.string().max(50_000), active: z.boolean() })
+        .parse(a)
+      const kid = repo.saveKnowledge(k)
+      repo.audit(k.id ? 'knowledge.update' : 'knowledge.create', 'knowledge_bases', kid)
+      return kid
+    },
+    'knowledge.delete': (a) => {
+      repo.deleteKnowledge(id.parse(a))
+      return true
+    },
+
+    // ───── Ferramentas: vídeo ─────
+    'video.status': () => {
+      const s = repo.getSettings()
+      return {
+        providers: VIDEO_PROVIDERS,
+        settings: s.video,
+        hasGoogleKey: secrets.has('video:google_veo'),
+        generatedToday: repo.countMediaSince(startOfLocalDayUtc(new Date(), tz()).toISOString())
+      }
+    },
+    'video.setKey': (a) => {
+      const { provider, apiKey } = z.object({ provider: z.enum(['google_veo']), apiKey: z.string().trim().max(300) }).parse(a)
+      if (!apiKey) secrets.delete(`video:${provider}`)
+      else secrets.set(`video:${provider}`, { apiKey })
+      repo.audit('video.set_key', 'secrets', provider, { removed: !apiKey })
+      return true
+    },
+    'video.generate': async (a) => {
+      // Gera custo na conta do usuário: exige confirmação explícita na interface.
+      const { productId, confirm } = z.object({ productId: id, confirm: z.literal(true) }).parse(a)
+      void confirm
+      const p = repo.getProduct(productId)
+      if (!p) throw new Error('Produto não encontrado.')
+      if (!p.imageUrl) throw new Error('Este produto não tem imagem.')
+      const v = repo.getSettings().video
+      if (v.provider === 'none') throw new Error('Escolha um provedor de vídeo em Ferramentas.')
+      const apiKey = secrets.get(`video:${v.provider}`)?.apiKey
+      if (!apiKey) throw new Error('Cadastre a chave do provedor de vídeo em Ferramentas.')
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const r = await generateVideoGoogleVeo({
+        apiKey,
+        model: v.model,
+        imageUrl: p.imageUrl,
+        prompt: v.prompt,
+        durationSeconds: v.durationSeconds,
+        aspectRatio: v.aspectRatio,
+        generateAudio: v.generateAudio,
+        outDir: join(ctx.paths.userData, 'media'),
+        fileBaseName: `produto-${p.id}-${stamp}`
+      })
+      const mid = repo.addMedia({
+        productId: p.id,
+        kind: 'video',
+        provider: v.provider,
+        model: v.model,
+        filePath: r.filePath,
+        prompt: v.prompt,
+        durationSeconds: v.durationSeconds,
+        aspectRatio: v.aspectRatio,
+        sizeBytes: r.sizeBytes
+      })
+      repo.audit('video.generate', 'media_assets', mid, { productId: p.id, provider: v.provider, model: v.model, seconds: v.durationSeconds })
+      repo.log('info', 'video', `Vídeo gerado para "${p.title}" (${v.durationSeconds}s, ${v.model}).`)
+      return repo.getMedia(mid)
+    },
+    'media.list': (a) => repo.listMedia(z.number().int().positive().optional().parse(a)).map((m) => ({ ...m, exists: existsSync(m.filePath) })),
+    'media.open': async (a) => {
+      const m = repo.getMedia(id.parse(a))
+      if (!m || !existsSync(m.filePath)) throw new Error('Arquivo de vídeo não encontrado.')
+      await hooks.openPath(m.filePath)
+      return true
+    },
+    'media.showInFolder': (a) => {
+      const m = repo.getMedia(id.parse(a))
+      if (!m || !existsSync(m.filePath)) throw new Error('Arquivo de vídeo não encontrado.')
+      hooks.showItemInFolder(m.filePath)
+      return true
+    },
+    'queue.attachMedia': (a) => {
+      const { queueId, mediaAssetId } = z.object({ queueId: id, mediaAssetId: id.nullable() }).parse(a)
+      const ok = repo.attachMedia(queueId, mediaAssetId)
+      if (!ok) throw new Error('Só é possível anexar vídeo a publicações ainda não enviadas.')
+      return true
     },
 
     // ───── IA ─────

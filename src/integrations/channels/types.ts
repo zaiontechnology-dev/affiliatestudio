@@ -16,6 +16,8 @@ export interface SendResult {
 export interface OutgoingMessage {
   text: string
   imageUrl?: string | null
+  /** Caminho local de um vídeo MP4 gerado (Ferramentas). */
+  videoPath?: string | null
 }
 
 export interface DestinationCheck {

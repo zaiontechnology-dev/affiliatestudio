@@ -10,6 +10,7 @@ import { Accounts, Destinations, Marketplaces, TelegramPage, WhatsAppPage } from
 import { AutopilotPage, CalendarPage, Campaigns, Queue, SmartCopy, Templates } from './pages/automation'
 import { Analytics, Commissions, HistoryPage, Reports } from './pages/performance'
 import { About, AiPage, BackupPage, LogsPage, SettingsPage } from './pages/system'
+import { CopyAgentPage, ToolsPage } from './pages/agent-tools'
 
 const ROUTES = new Set(NAV.flatMap((g) => g.items.map((i) => i.route)))
 
@@ -61,6 +62,8 @@ export function App() {
       case 'queue': return <Queue />
       case 'calendar': return <CalendarPage />
       case 'smartcopy': return <SmartCopy go={go} />
+      case 'agent': return <CopyAgentPage go={go} />
+      case 'tools': return <ToolsPage />
       case 'templates': return <Templates variables={info.templateVariables} />
       case 'analytics': return <Analytics />
       case 'reports': return <Reports />

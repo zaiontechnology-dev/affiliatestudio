@@ -4,6 +4,8 @@ import {
   Activity,
   BarChart3,
   BotMessageSquare,
+  BrainCircuit,
+  Clapperboard,
   Calendar,
   ChevronsLeft,
   ChevronsRight,
@@ -45,9 +47,9 @@ export type Route =
   | 'dashboard' | 'activity'
   | 'garimpo' | 'score' | 'radar' | 'catalog' | 'favorites' | 'links'
   | 'marketplaces' | 'accounts' | 'whatsapp' | 'telegram' | 'destinations'
-  | 'autopilot' | 'campaigns' | 'queue' | 'calendar' | 'smartcopy' | 'templates'
+  | 'autopilot' | 'campaigns' | 'queue' | 'calendar' | 'smartcopy' | 'agent' | 'templates'
   | 'analytics' | 'reports' | 'commissions' | 'history'
-  | 'settings' | 'ai' | 'logs' | 'backup' | 'about'
+  | 'settings' | 'ai' | 'tools' | 'logs' | 'backup' | 'about'
 
 export const NAV: Array<{ group: string; items: Array<{ route: Route; label: string; icon: ReactNode }> }> = [
   { group: 'Visão geral', items: [
@@ -75,6 +77,7 @@ export const NAV: Array<{ group: string; items: Array<{ route: Route; label: str
     { route: 'queue', label: 'Fila de publicações', icon: <ListOrdered /> },
     { route: 'calendar', label: 'Calendário', icon: <Calendar /> },
     { route: 'smartcopy', label: 'Zaion Smart Copy', icon: <Wand2 /> },
+    { route: 'agent', label: 'Agente de Copy', icon: <BrainCircuit /> },
     { route: 'templates', label: 'Templates', icon: <FileText /> }
   ] },
   { group: 'Desempenho', items: [
@@ -86,6 +89,7 @@ export const NAV: Array<{ group: string; items: Array<{ route: Route; label: str
   { group: 'Sistema', items: [
     { route: 'settings', label: 'Configurações', icon: <Cog /> },
     { route: 'ai', label: 'Inteligência artificial', icon: <Sparkles /> },
+    { route: 'tools', label: 'Ferramentas', icon: <Clapperboard /> },
     { route: 'logs', label: 'Logs', icon: <BotMessageSquare /> },
     { route: 'backup', label: 'Backup e restauração', icon: <DatabaseBackup /> },
     { route: 'about', label: 'Sobre o Zaion', icon: <Info /> }

@@ -13,7 +13,8 @@ Price Radar, Analytics, backup e segurança. Slogan: *Inteligência que transfor
 - Banco: **SQLite via `node:sqlite`** (embutido no Electron — sem módulo nativo, sem recompilação por plataforma)
 - Validação: Zod 4 · Testes: Vitest 5 · Lint: ESLint 10 + typescript-eslint
 - Empacotamento: electron-builder 26 (NSIS + portable x64)
-- IA opcional: Ollama (local), OpenAI (fetch), Anthropic (`@anthropic-ai/sdk`, modelo padrão `claude-haiku-5-5`, editável)
+- IA opcional: Ollama (local), OpenAI (fetch), Anthropic (`@anthropic-ai/sdk`, modelo padrão `claude-haiku-5-5`, editável); Agente de Copy (comportamento/conhecimento/proibidos) em `intelligence/ai-copy.ts`
+- Vídeo opcional: Google Veo via `@google/genai` (Gemini Platform, modo Express) em `intelligence/video.ts`
 
 ## Arquitetura (camadas)
 | Camada | Pasta | Observações |

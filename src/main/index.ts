@@ -270,6 +270,8 @@ async function bootstrap() {
     notify,
     assisted: (item) => {
       clipboard.writeText(item.messageText)
+      // vídeo anexado: abre a pasta com o arquivo selecionado para arrastar ao WhatsApp
+      if (item.mediaPath && existsSync(item.mediaPath)) shell.showItemInFolder(item.mediaPath)
     }
   })
   const c = ctx
@@ -309,6 +311,11 @@ async function bootstrap() {
       return r.canceled ? null : (r.filePaths[0] ?? null)
     },
     readTextFile: (p) => readFileSync(p, 'utf8'),
+    showItemInFolder: (p) => shell.showItemInFolder(p),
+    openPath: async (p) => {
+      const err = await shell.openPath(p)
+      if (err) throw new Error(err)
+    },
     isOnline: () => net.isOnline(),
     gpuInfo: async () => {
       try {

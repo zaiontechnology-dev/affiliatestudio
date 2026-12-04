@@ -405,5 +405,37 @@ CREATE TABLE backups (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 `
+  },
+  {
+    version: 2,
+    name: 'copy_agent_knowledge_and_media',
+    sql: `
+CREATE TABLE knowledge_bases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE media_assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  prompt TEXT,
+  duration_seconds INTEGER,
+  aspect_ratio TEXT,
+  size_bytes INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_media_product ON media_assets(product_id, created_at);
+
+ALTER TABLE publication_queue ADD COLUMN media_asset_id INTEGER REFERENCES media_assets(id) ON DELETE SET NULL;
+`
   }
 ]

@@ -294,6 +294,8 @@ export interface QueueItem {
   affiliateUrl: string | null
   messageText: string
   imageUrl: string | null
+  mediaAssetId: number | null
+  mediaPath: string | null
   status: QueueStatus
   scheduledAt: string
   position: number
@@ -370,6 +372,23 @@ export interface AppSettings {
   }
   disclosureText: string
   notificationsEnabled: boolean
+  /** Agente de copy: instruções do operador aplicadas à IA. */
+  copyAgent: {
+    behavior: string
+    forbiddenTerms: string[]
+    useAiInAutopilot: boolean
+    autopilotStyle: string
+  }
+  /** Termos bloqueados em títulos de produtos (marcas, palavras) — produtos com esses termos nunca são publicados. */
+  blockedTerms: string[]
+  video: {
+    provider: 'none' | 'google_veo'
+    model: string
+    durationSeconds: number
+    aspectRatio: '9:16' | '16:9'
+    generateAudio: boolean
+    prompt: string
+  }
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -386,7 +405,42 @@ export const DEFAULT_SETTINGS: AppSettings = {
   missedPublicationGraceMinutes: 30,
   ai: { provider: 'none', ollamaUrl: 'http://127.0.0.1:11434', model: '' },
   disclosureText: 'Publicidade | Link de afiliado. Preços e disponibilidade sujeitos a alterações.',
-  notificationsEnabled: true
+  notificationsEnabled: true,
+  copyAgent: { behavior: '', forbiddenTerms: [], useAiInAutopilot: false, autopilotStyle: 'Achadinhos' },
+  blockedTerms: [],
+  video: {
+    provider: 'none',
+    model: '',
+    durationSeconds: 6,
+    aspectRatio: '9:16',
+    generateAudio: false,
+    prompt:
+      'Vídeo curto de produto para anúncio: movimento de câmera suave e lento ao redor do produto, iluminação limpa de estúdio, sem texto, sem logotipos adicionais, sem pessoas, sem alterar a aparência do produto.'
+  }
+}
+
+export interface KnowledgeBase {
+  id: number
+  name: string
+  description: string
+  content: string
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MediaAsset {
+  id: number
+  productId: number | null
+  kind: 'video'
+  provider: string
+  model: string
+  filePath: string
+  prompt: string | null
+  durationSeconds: number | null
+  aspectRatio: string | null
+  sizeBytes: number | null
+  createdAt: string
 }
 
 export interface DashboardSummary {

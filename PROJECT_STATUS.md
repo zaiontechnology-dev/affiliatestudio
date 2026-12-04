@@ -55,7 +55,9 @@ Legenda: **Validado** (testado em condição real) · **Testado** (testes automa
 | Zaion Analytics / relatórios CSV | Implementado |
 | Conversões Shopee (conversionReport) | Implementado · Dependente de credenciais |
 | IA opcional (Ollama/OpenAI/Anthropic) | Testado (falhas e validação de saída) · não executado com provedor real |
-| Interface (28 telas, tema claro/escuro) | Implementado · verificado por screenshots |
+| Agente de Copy (comportamento, conhecimento, proibidos, bloqueios) | Testado (automatizado) · não validado com IA real |
+| Vídeo (Google Veo) e envio de vídeo no Telegram | Testado com fixtures · Dependente de credenciais Google Cloud |
+| Interface (30 telas, tema claro/escuro) | Implementado · verificado por screenshots |
 | Bandeja, instância única, autostart, prevenção de suspensão | Implementado · não testado no Windows |
 | Backup/restauração | Testado |
 | Empacotamento Windows | `.exe` empacotado + `.zip`; NSIS/portátil Bloqueado aqui |

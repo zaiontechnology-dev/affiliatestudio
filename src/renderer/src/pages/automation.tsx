@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Copy, Megaphone, Pause, Play, Plus, RotateCcw, Send, Sparkles, Trash2, X } from 'lucide-react'
-import type { AppSettings, Campaign, DashboardSummary, Destination, MessageTemplate, Product, QueueItem, QueueStatus } from '@shared/types'
+import { ArrowDown, ArrowUp, Check, Copy, Film, Megaphone, Pause, Play, Plus, RotateCcw, Send, Sparkles, Trash2, X } from 'lucide-react'
+import type { AppSettings, Campaign, DashboardSummary, Destination, MediaAsset, MessageTemplate, Product, QueueItem, QueueStatus } from '@shared/types'
 import { QUEUE_STATUS_LABEL } from '@shared/types'
 import { INTERVAL_OPTIONS, REPEAT_OPTIONS } from '@shared/brand'
 import { Badge, Button, Card, Chips, Empty, Field, Input, Loading, Modal, Notice, Page, Select, Stat, Table, Tabs, Td, Textarea, useAction, useFeedback } from '../components/ui'
 import { MessagePreview, QueueBadge, ScoreBadge } from '../components/domain'
+import { VideoGenerator } from './agent-tools'
 import { call, useQuery } from '../lib/api'
 import { CHANNEL_NAMES, countdown, dateOnly, dt, formatBRL, formatPct, MARKETPLACE_NAMES, parseMoneyToCents, relative, timeOnly } from '../lib/format'
 import type { Route } from '../components/Shell'
@@ -214,6 +215,7 @@ export function Queue() {
   const [edit, setEdit] = useState<QueueItem | null>(null)
   const [text, setText] = useState('')
   const [when, setWhen] = useState('')
+  const [videoFor, setVideoFor] = useState<QueueItem | null>(null)
   const { run } = useAction()
   const { confirm } = useFeedback()
   const act = (key: string, method: string, args: unknown, msg: string) => run(key, async () => { const r = await call(method, args); void reload(); return r }, msg)
@@ -245,6 +247,9 @@ export function Queue() {
                     {['scheduled', 'awaiting_approval', 'failed'].includes(q.status) && (
                       <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} onClick={async () => { if (await confirm({ title: 'Publicar agora', message: `Enviar AGORA para “${q.destinationName}”, ignorando o horário programado?`, confirmLabel: 'Publicar agora' })) void act('pn', 'queue.publishNow', { queueId: q.id, confirm: true }, 'Envio executado — veja o status.') }}>Agora</Button>
                     )}
+                    {['scheduled', 'awaiting_approval', 'pending', 'failed'].includes(q.status) && (
+                      <Button size="sm" variant={q.mediaAssetId ? 'secondary' : 'ghost'} icon={<Film className="h-3.5 w-3.5" />} onClick={() => setVideoFor(q)}>{q.mediaAssetId ? 'Vídeo ✓' : 'Vídeo'}</Button>
+                    )}
                     {['scheduled', 'awaiting_approval', 'pending'].includes(q.status) && <>
                       <Button size="sm" variant="ghost" aria-label="Subir" disabled={i === 0} onClick={() => act('mv', 'queue.move', { queueId: q.id, direction: -1 }, '')}><ArrowUp className="h-3.5 w-3.5" /></Button>
                       <Button size="sm" variant="ghost" aria-label="Descer" onClick={() => act('mv', 'queue.move', { queueId: q.id, direction: 1 }, '')}><ArrowDown className="h-3.5 w-3.5" /></Button>
@@ -271,8 +276,40 @@ export function Queue() {
           </div>
         )}
       </Modal>
+      <AttachVideoModal item={videoFor} onClose={() => { setVideoFor(null); void reload() }} />
       <p className="text-xs text-muted">Status: {Object.values(QUEUE_STATUS_LABEL).join(' · ')}</p>
     </Page>
+  )
+}
+
+function AttachVideoModal({ item, onClose }: { item: QueueItem | null; onClose: () => void }) {
+  const { data: media } = useQuery<Array<MediaAsset & { exists: boolean }>>('media.list', item?.productId)
+  const { run } = useAction()
+  if (!item) return null
+  const attach = (mediaAssetId: number | null) => run('a', async () => { await call('queue.attachMedia', { queueId: item.id, mediaAssetId }); onClose() }, mediaAssetId ? 'Vídeo anexado à publicação.' : 'Vídeo removido da publicação.')
+  return (
+    <Modal open onClose={onClose} title="Vídeo da publicação">
+      <div className="space-y-3">
+        <div className="text-sm">{item.productTitle}</div>
+        {media?.filter((m) => m.exists).length ? (
+          <ul className="divide-y divide-line rounded-lg border border-line">
+            {media.filter((m) => m.exists).map((m) => (
+              <li key={m.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                <span className="text-xs text-muted">{dt(m.createdAt)} · {m.durationSeconds}s · {m.aspectRatio}</span>
+                <div className="flex gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => run('o', () => call('media.open', m.id))}>Ver</Button>
+                  <Button size="sm" variant={item.mediaAssetId === m.id ? 'secondary' : 'primary'} disabled={item.mediaAssetId === m.id} onClick={() => attach(m.id)}>{item.mediaAssetId === m.id ? 'Anexado' : 'Anexar'}</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Notice tone="info">Nenhum vídeo gerado para este produto. Gere em Smart Copy ou Ferramentas.</Notice>
+        )}
+        {item.mediaAssetId && <Button variant="ghost" onClick={() => attach(null)}>Remover vídeo da publicação</Button>}
+        <p className="text-xs text-muted">Telegram: o vídeo substitui a foto. WhatsApp assistido: a pasta do vídeo é aberta no horário da publicação.</p>
+      </div>
+    </Modal>
   )
 }
 
@@ -346,7 +383,7 @@ export function SmartCopy({ go }: { go: (r: Route) => void }) {
                 <Select value={style} onChange={(e) => setStyle(e.target.value)} options={STYLES.map((s) => ({ value: s, label: s }))} />
                 <Button icon={<Sparkles className="h-4 w-4" />} disabled={!pid || settings?.ai.provider === 'none'} loading={busy === 'ai'} onClick={() => run('ai', async () => setAi(await call('copy.ai', { productId: pid, style })))}>Gerar</Button>
               </div>
-              {settings?.ai.provider === 'none' && <button className="mt-2 text-xs text-brand underline" onClick={() => go('ai')}>Configurar inteligência artificial</button>}
+              {settings?.ai.provider === 'none' ? <button className="mt-2 text-xs text-brand underline" onClick={() => go('ai')}>Configurar inteligência artificial</button> : <button className="mt-2 text-xs text-brand underline" onClick={() => go('agent')}>Ajustar comportamento e conhecimento do agente</button>}
               {ai && !ai.usedAi && <Notice tone="warn" title="Resultado da IA descartado">{ai.problems.join('; ')}. Use o template determinístico.</Notice>}
             </div>
           </div>
@@ -358,6 +395,7 @@ export function SmartCopy({ go }: { go: (r: Route) => void }) {
           </div>
         </Card>
       </div>
+      {pid && <VideoGenerator ready={!!settings && settings.video.provider !== 'none' && !!settings.video.model} productId={pid} />}
     </Page>
   )
 }

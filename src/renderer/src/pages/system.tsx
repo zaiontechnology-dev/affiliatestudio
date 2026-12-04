@@ -16,10 +16,8 @@ export function SettingsPage({ onTheme }: { onTheme: (t: AppSettings['theme']) =
   const save = () =>
     run('s', async () => {
       // pesos, AutoPilot e IA são salvos nas próprias telas — não sobrescrever com cópia antiga
-      const { scoreWeights: _w, autopilotEnabled: _a, ai: _ai, ...rest } = s
-      void _w
-      void _a
-      void _ai
+      const { scoreWeights: _w, autopilotEnabled: _a, ai: _ai, copyAgent: _c, blockedTerms: _b, video: _v, ...rest } = s
+      void [_w, _a, _ai, _c, _b, _v]
       await call('settings.update', rest)
       onTheme(s.theme)
       await reload()

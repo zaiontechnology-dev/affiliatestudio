@@ -5,7 +5,8 @@ import type { ConnectorRegistry } from '../integrations/marketplaces/registry'
 import { ConnectorError, supports } from '../integrations/marketplaces/types'
 import type { DistributionProvider } from '../integrations/channels/types'
 import { audienceMatch, computeOfferScore } from '../core/offer-score'
-import { renderOfferMessage } from '../core/smart-copy'
+import { renderOfferMessage, type CopyData } from '../core/smart-copy'
+import { factsFromCopyData, generateAiCopy } from '../intelligence/ai-copy'
 import { sanitizeSubIds } from '../core/urls'
 import { addMinutes, backoffDelayMs, isWithinWindow, localParts, parseHHMM, startOfLocalDayUtc } from '../core/schedule'
 import { redactString } from '../security/redact'
@@ -170,6 +171,8 @@ export class Autopilot {
   /** Aplica os filtros da campanha. Retorna motivo da rejeição ou null se aprovado. */
   rejectReason(c: Campaign, p: Product): string | null {
     if (p.isBlocked) return 'bloqueado'
+    const blocked = this.repo.getSettings().blockedTerms.find((t) => t.trim() && p.title.toLowerCase().includes(t.trim().toLowerCase()))
+    if (blocked) return `termo bloqueado: ${blocked}`
     if (c.marketplaces.length && !c.marketplaces.includes(p.marketplaceId)) return 'marketplace'
     if (p.available === false) return 'indisponível'
     if (p.priceCents === null) return 'sem preço'
@@ -283,6 +286,38 @@ export class Autopilot {
     return manual ? { id: manual.id, url: manual.affiliateUrl } : null
   }
 
+  /**
+   * IA opcional nas publicações automáticas (Agente de Copy). Retorna null quando desativada,
+   * sem chave ou quando a saída é rejeitada pela validação — nesse caso o template é usado.
+   */
+  async aiRewrite(data: CopyData & { affiliateUrl: string }): Promise<string | null> {
+    const s = this.repo.getSettings()
+    if (!s.copyAgent.useAiInAutopilot || s.ai.provider === 'none') return null
+    let apiKey: string | undefined
+    try {
+      if (s.ai.provider === 'openai' || s.ai.provider === 'anthropic') apiKey = this.deps.secrets.get(`ai:${s.ai.provider}`)?.apiKey
+    } catch {
+      return null
+    }
+    const r = await generateAiCopy(
+      {
+        provider: s.ai.provider,
+        model: s.ai.model,
+        ollamaUrl: s.ai.ollamaUrl,
+        apiKey,
+        agent: {
+          behavior: s.copyAgent.behavior,
+          knowledge: this.repo.listKnowledge(true).map((k) => ({ name: k.name, content: k.content })),
+          forbiddenTerms: s.copyAgent.forbiddenTerms
+        }
+      },
+      factsFromCopyData(data),
+      s.copyAgent.autopilotStyle
+    )
+    if (!r.usedAi) this.log('warn', `IA não usada (template aplicado): ${r.problems.join('; ')}`)
+    return r.usedAi ? r.text : null
+  }
+
   /** Próximo horário permitido para o destino respeitando janela e intervalo mínimo. */
   nextSlot(d: Destination, from: Date): Date {
     const tz = this.tz
@@ -353,7 +388,7 @@ export class Autopilot {
           this.log('warn', `Sem link de afiliado válido para "${p.title}". Oferta não programada.`)
           break
         }
-        const { text } = renderOfferMessage(template.body, {
+        const copyData: CopyData & { affiliateUrl: string } = {
           title: p.title,
           marketplaceName: this.deps.connectors.get(p.marketplaceId).info.name,
           priceCents: p.priceCents,
@@ -366,7 +401,10 @@ export class Autopilot {
           category: p.category,
           validUntil: coupon?.validUntil ? new Date(coupon.validUntil).toLocaleDateString('pt-BR', { timeZone: tz }) : null,
           disclosure: settings.disclosureText
-        })
+        }
+        let { text } = renderOfferMessage(template.body, copyData)
+        const ai = await this.aiRewrite(copyData)
+        if (ai) text = ai
         const slot = this.nextSlot(d, now)
         const id = this.repo.enqueue({
           campaignId: c.id,
@@ -462,7 +500,7 @@ export class Autopilot {
       return 'failed'
     }
 
-    const result = await provider.send(creds, d.externalId, { text: item.messageText, imageUrl: item.imageUrl })
+    const result = await provider.send(creds, d.externalId, { text: item.messageText, imageUrl: item.imageUrl, videoPath: item.mediaPath })
     const product = this.repo.getProduct(item.productId)
     this.repo.addAttempt(item.id, startedAt, result.outcome, result.error ? redactString(result.error) : null, result.response)
 

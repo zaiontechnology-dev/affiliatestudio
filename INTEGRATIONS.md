@@ -31,3 +31,10 @@ Fontes: [Groups API](https://developers.facebook.com/documentation/business-mess
 - **Ollama** (local, gratuito): instale em ollama.com, `ollama pull llama3.2:3b` (ou o sugerido em *Inteligência artificial*). O Zaion só aceita endereço localhost.
 - **OpenAI / Anthropic**: informe sua chave (criptografada). Uso cobrado pelo provedor. Modelo padrão Anthropic: `claude-haiku-5-5` (editável; modelos pequenos bastam para anúncios curtos).
 - Toda saída de IA é validada: precisa conter o link exato e a identificação publicitária, e não pode trazer números ausentes nos dados; caso contrário é descartada.
+
+## Vídeo (Ferramentas) — Google Veo
+- Segundo o SDK oficial `@google/genai` 3.7.0 (dez/2026), `generateVideos` está disponível **somente no Gemini Platform** (antigo Vertex AI). Chaves do Google AI Studio **não** geram vídeo.
+- Chave: Google Cloud → projeto com faturamento → ativar Vertex AI/Gemini Platform → criar chave de API (modo Express). Informe o **ID do modelo Veo** exatamente como na página de modelos do Google.
+- Cobrança por segundo de vídeo (preços não verificados em fonte oficial nesta sessão; consulte a página de preços do Google Cloud). O app confirma antes de cada geração.
+- Arquivos salvos em `%APPDATA%\Zaion Affiliate Studio\media\`.
+- Status: **implementado e testado com fixtures; não validado com chave real**.

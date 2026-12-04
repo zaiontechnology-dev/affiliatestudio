@@ -12,8 +12,10 @@ import type {
   ChannelId,
   Destination,
   IntegrationStatus,
+  KnowledgeBase,
   LogEntry,
   MarketplaceAccount,
+  MediaAsset,
   MarketplaceId,
   MarketplaceInfo,
   MessageTemplate,
@@ -86,7 +88,13 @@ export class Repository {
   getSettings(): AppSettings {
     const rows = this.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS }
-    for (const r of rows) out[r.key] = json(r.value, (DEFAULT_SETTINGS as unknown as Record<string, unknown>)[r.key])
+    const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>
+    for (const r of rows) {
+      const def = defaults[r.key]
+      const val = json<unknown>(r.value, def)
+      out[r.key] =
+        def && typeof def === 'object' && !Array.isArray(def) && val && typeof val === 'object' && !Array.isArray(val) ? { ...def, ...val } : val
+    }
     return out as unknown as AppSettings
   }
 
@@ -862,13 +870,14 @@ export class Repository {
   }
 
   private queueSelect = `SELECT q.*, c.name AS campaign_name, p.title AS product_title, d.name AS destination_name, ca.channel_id,
-      al.affiliate_url
+      al.affiliate_url, ma.file_path AS media_path
     FROM publication_queue q
     JOIN products p ON p.id = q.product_id
     JOIN destinations d ON d.id = q.destination_id
     JOIN channel_accounts ca ON ca.id = d.channel_account_id
     LEFT JOIN campaigns c ON c.id = q.campaign_id
-    LEFT JOIN affiliate_links al ON al.id = q.affiliate_link_id`
+    LEFT JOIN affiliate_links al ON al.id = q.affiliate_link_id
+    LEFT JOIN media_assets ma ON ma.id = q.media_asset_id`
 
   private mapQueue(r: Row): QueueItem {
     return {
@@ -883,6 +892,8 @@ export class Repository {
       affiliateUrl: sn(r.affiliate_url),
       messageText: s(r.message_text),
       imageUrl: sn(r.image_url),
+      mediaAssetId: n(r.media_asset_id),
+      mediaPath: sn(r.media_path),
       status: s(r.status) as QueueStatus,
       scheduledAt: s(r.scheduled_at),
       position: Number(r.position),
@@ -1062,6 +1073,96 @@ export class Repository {
       mode: s(r.mode),
       channelMessageId: sn(r.channel_message_id)
     }))
+  }
+
+  attachMedia(queueId: number, mediaAssetId: number | null): boolean {
+    const r = this.db
+      .prepare(
+        `UPDATE publication_queue SET media_asset_id = ?, updated_at = ? WHERE id = ? AND status IN ('pending','awaiting_approval','scheduled','failed')`
+      )
+      .run(mediaAssetId, nowIso(), queueId)
+    return r.changes === 1
+  }
+
+  // ───────────────────────── knowledge bases (agente de copy) ─────────────────────────
+  private mapKnowledge(r: Row): KnowledgeBase {
+    return {
+      id: Number(r.id),
+      name: s(r.name),
+      description: s(r.description),
+      content: s(r.content),
+      active: Number(r.active) === 1,
+      createdAt: s(r.created_at),
+      updatedAt: s(r.updated_at)
+    }
+  }
+
+  listKnowledge(activeOnly = false): KnowledgeBase[] {
+    return (this.db.prepare(`SELECT * FROM knowledge_bases ${activeOnly ? 'WHERE active = 1' : ''} ORDER BY name`).all() as Row[]).map((r) =>
+      this.mapKnowledge(r)
+    )
+  }
+
+  saveKnowledge(k: { id?: number; name: string; description: string; content: string; active: boolean }): number {
+    if (k.id) {
+      this.db
+        .prepare('UPDATE knowledge_bases SET name=?, description=?, content=?, active=?, updated_at=? WHERE id=?')
+        .run(k.name, k.description, k.content, k.active ? 1 : 0, nowIso(), k.id)
+      return k.id
+    }
+    return Number(
+      this.db.prepare('INSERT INTO knowledge_bases (name, description, content, active) VALUES (?,?,?,?)').run(k.name, k.description, k.content, k.active ? 1 : 0)
+        .lastInsertRowid
+    )
+  }
+
+  deleteKnowledge(id: number): void {
+    this.db.prepare('DELETE FROM knowledge_bases WHERE id = ?').run(id)
+  }
+
+  // ───────────────────────── mídia (vídeos gerados) ─────────────────────────
+  private mapMedia(r: Row): MediaAsset {
+    return {
+      id: Number(r.id),
+      productId: n(r.product_id),
+      kind: 'video',
+      provider: s(r.provider),
+      model: s(r.model),
+      filePath: s(r.file_path),
+      prompt: sn(r.prompt),
+      durationSeconds: n(r.duration_seconds),
+      aspectRatio: sn(r.aspect_ratio),
+      sizeBytes: n(r.size_bytes),
+      createdAt: s(r.created_at)
+    }
+  }
+
+  addMedia(m: Omit<MediaAsset, 'id' | 'createdAt'>): number {
+    return Number(
+      this.db
+        .prepare(
+          'INSERT INTO media_assets (product_id, kind, provider, model, file_path, prompt, duration_seconds, aspect_ratio, size_bytes) VALUES (?,?,?,?,?,?,?,?,?)'
+        )
+        .run(m.productId, m.kind, m.provider, m.model, m.filePath, m.prompt, m.durationSeconds, m.aspectRatio, m.sizeBytes).lastInsertRowid
+    )
+  }
+
+  getMedia(id: number): MediaAsset | null {
+    const r = this.db.prepare('SELECT * FROM media_assets WHERE id = ?').get(id) as Row | undefined
+    return r ? this.mapMedia(r) : null
+  }
+
+  listMedia(productId?: number, limit = 100): MediaAsset[] {
+    const rows = (
+      productId
+        ? this.db.prepare('SELECT * FROM media_assets WHERE product_id = ? ORDER BY created_at DESC LIMIT ?').all(productId, limit)
+        : this.db.prepare('SELECT * FROM media_assets ORDER BY created_at DESC LIMIT ?').all(limit)
+    ) as Row[]
+    return rows.map((r) => this.mapMedia(r))
+  }
+
+  countMediaSince(sinceIso: string): number {
+    return Number((this.db.prepare('SELECT COUNT(*) AS c FROM media_assets WHERE created_at >= ?').get(sinceIso) as Row).c)
   }
 
   // ───────────────────────── conversions / commissions ─────────────────────────

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { cpus, freemem, totalmem } from 'node:os'
+import { buildVariables, type CopyData } from '../core/smart-copy'
 
 /**
  * Inteligência artificial OPCIONAL para reescrita de mensagens.
@@ -27,12 +28,22 @@ export interface AiFacts {
   identificacao_publicitaria: string
 }
 
+/** Perfil do agente definido pelo operador (tela Agente de Copy). */
+export interface AgentProfile {
+  behavior: string
+  knowledge: Array<{ name: string; content: string }>
+  forbiddenTerms: string[]
+}
+
 export interface AiConfig {
   provider: AiProvider
   model: string
   ollamaUrl: string
   apiKey?: string
+  agent?: AgentProfile
 }
+
+export const KNOWLEDGE_CHAR_LIMIT = 12_000
 
 export const DEFAULT_MODELS: Record<Exclude<AiProvider, 'none'>, string> = {
   anthropic: 'claude-haiku-5-5',
@@ -46,6 +57,36 @@ Proibido: inventar preços, descontos, cupons, frete, prazos, escassez, urgênci
 Obrigatório: incluir o link_afiliado exatamente como fornecido e, na última linha, a identificacao_publicitaria exatamente como fornecida.
 Omita campos nulos. Máximo de 600 caracteres. Responda somente com o texto final da mensagem.`
 
+/**
+ * Monta o prompt de sistema: regras fixas de segurança primeiro (sempre prevalecem),
+ * depois comportamento, conhecimento e termos proibidos definidos pelo operador.
+ */
+export function buildSystemPrompt(agent?: AgentProfile): string {
+  const parts = [SYSTEM_PROMPT]
+  if (agent?.behavior.trim()) {
+    parts.push(
+      `\n## Comportamento definido pelo operador\nSiga estas orientações de estilo, sem violar as regras acima (as regras acima sempre prevalecem):\n${agent.behavior.trim().slice(0, 4000)}`
+    )
+  }
+  const kb = (agent?.knowledge ?? []).filter((k) => k.content.trim())
+  if (kb.length) {
+    let budget = KNOWLEDGE_CHAR_LIMIT
+    const blocks: string[] = []
+    for (const k of kb) {
+      if (budget <= 0) break
+      const text = k.content.trim().slice(0, budget)
+      budget -= text.length
+      blocks.push(`### ${k.name}\n${text}`)
+    }
+    parts.push(
+      `\n## Conhecimento de referência\nUse apenas para tom, público, assinatura e contexto. Não use valores, preços, descontos, cupons ou promessas deste conhecimento na mensagem: valores só podem vir do JSON de fatos.\n${blocks.join('\n\n')}`
+    )
+  }
+  const forbidden = (agent?.forbiddenTerms ?? []).map((t) => t.trim()).filter(Boolean)
+  if (forbidden.length) parts.push(`\n## Termos proibidos\nNunca use: ${forbidden.join(', ')}`)
+  return parts.join('\n')
+}
+
 function userPrompt(facts: AiFacts, style: string): string {
   return `Estilo desejado: ${style}\nFatos (JSON):\n${JSON.stringify(facts, null, 2)}`
 }
@@ -53,8 +94,11 @@ function userPrompt(facts: AiFacts, style: string): string {
 const NUM_RE = /\d+(?:[.,]\d+)?/g
 
 /** Valida a saída da IA contra os fatos. Retorna lista de problemas (vazia = ok). */
-export function validateAiOutput(text: string, facts: AiFacts): string[] {
+export function validateAiOutput(text: string, facts: AiFacts, forbiddenTerms: string[] = []): string[] {
   const problems: string[] = []
+  const lower = text.toLowerCase()
+  const hit = forbiddenTerms.map((t) => t.trim()).filter(Boolean).find((t) => lower.includes(t.toLowerCase()))
+  if (hit) problems.push(`contém termo proibido: ${hit}`)
   if (!text.trim()) problems.push('resposta vazia')
   if (!text.includes(facts.link_afiliado)) problems.push('link de afiliado ausente ou alterado')
   if (!text.includes(facts.identificacao_publicitaria)) problems.push('identificação publicitária ausente')
@@ -86,7 +130,7 @@ async function callOllama(cfg: AiConfig, facts: AiFacts, style: string): Promise
       stream: false,
       options: { temperature: 0.4 },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: buildSystemPrompt(cfg.agent) },
         { role: 'user', content: userPrompt(facts, style) }
       ]
     }),
@@ -106,7 +150,7 @@ async function callOpenAI(cfg: AiConfig, facts: AiFacts, style: string): Promise
     body: JSON.stringify({
       model: cfg.model,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: buildSystemPrompt(cfg.agent) },
         { role: 'user', content: userPrompt(facts, style) }
       ]
     }),
@@ -128,7 +172,7 @@ async function callAnthropic(cfg: AiConfig, facts: AiFacts, style: string): Prom
       fallbacks: 'default',
       // tarefa curta e simples: esforço baixo
       output_config: { effort: 'low' },
-      system: SYSTEM_PROMPT,
+      system: buildSystemPrompt(cfg.agent),
       messages: [{ role: 'user', content: userPrompt(facts, style) }]
     })
     if (response.stop_reason === 'refusal') throw new Error('O modelo recusou a solicitação.')
@@ -161,7 +205,7 @@ export async function generateAiCopy(cfg: AiConfig, facts: AiFacts, style: strin
   } catch (e) {
     return { text: null, usedAi: false, problems: [(e as Error).message] }
   }
-  const problems = validateAiOutput(text, facts)
+  const problems = validateAiOutput(text, facts, cfg.agent?.forbiddenTerms ?? [])
   return problems.length ? { text: null, usedAi: false, problems } : { text, usedAi: true, problems: [] }
 }
 
@@ -186,4 +230,21 @@ export function hardwareReport(gpu: string | null): { ramGb: number; freeRamGb: 
   else if (ramGb < 32) suggestion = 'Modelos de 7–8B quantizados, ex.: llama3.1:8b ou qwen2.5:7b (~5 GB).'
   else suggestion = 'Modelos de até 14B quantizados, ex.: qwen2.5:14b (~9 GB).'
   return { ramGb, freeRamGb, cpus: c.length, cpuModel: c[0]?.model ?? 'desconhecido', gpu, suggestion }
+}
+
+/** Converte os dados reais do produto (mesmos do template) nos fatos enviados à IA. */
+export function factsFromCopyData(d: CopyData & { affiliateUrl: string }): AiFacts {
+  const v = buildVariables(d)
+  return {
+    produto: v.produto ?? d.title,
+    marketplace: v.marketplace ?? '',
+    preco_atual: v.preco_atual,
+    preco_anterior: v.preco_anterior,
+    desconto: v.desconto,
+    cupom: v.cupom,
+    avaliacao: v.avaliacao,
+    frete: v.frete,
+    link_afiliado: d.affiliateUrl,
+    identificacao_publicitaria: d.disclosure
+  }
 }

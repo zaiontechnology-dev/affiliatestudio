@@ -1,6 +1,8 @@
 import type { DistributionProvider, DestinationCheck, FetchLike, OutgoingMessage, ProviderInfo, SendResult } from '../types'
 import { isPreConnectError } from '../types'
 import { isSafeHttpUrl } from '../../../core/urls'
+import { readFileSync, statSync } from 'node:fs'
+import { basename } from 'node:path'
 
 /**
  * Telegram Bot API oficial (https://core.telegram.org/bots/api).
@@ -46,6 +48,15 @@ export class TelegramProvider implements DistributionProvider {
     const t = (creds.token ?? '').trim()
     if (!TOKEN_RE.test(t)) throw new Error('Token do bot em formato inválido.')
     return t
+  }
+
+  /** Upload multipart (sendVideo). Limite da Bot API: 50 MB. */
+  private async upload<T>(token: string, method: string, fields: Record<string, string>, file: { field: string; path: string; type: string }): Promise<TgResponse<T>> {
+    const form = new FormData()
+    for (const [k, v] of Object.entries(fields)) form.append(k, v)
+    form.append(file.field, new Blob([readFileSync(file.path)], { type: file.type }), basename(file.path))
+    const res = await this.fetchImpl(`${this.base}/bot${token}/${method}`, { method: 'POST', body: form, signal: AbortSignal.timeout(120_000) })
+    return (await res.json()) as TgResponse<T>
   }
 
   private async call<T>(token: string, method: string, body?: Record<string, unknown>): Promise<TgResponse<T>> {
@@ -109,15 +120,25 @@ export class TelegramProvider implements DistributionProvider {
     } catch (e) {
       return { outcome: 'failed', retryable: false, error: (e as Error).message }
     }
-    const usePhoto = !!msg.imageUrl && isSafeHttpUrl(msg.imageUrl) && msg.text.length <= CAPTION_LIMIT
-    const method = usePhoto ? 'sendPhoto' : 'sendMessage'
+    let useVideo = false
+    if (msg.videoPath && msg.text.length <= CAPTION_LIMIT) {
+      try {
+        useVideo = statSync(msg.videoPath).size <= 50 * 1024 * 1024
+      } catch {
+        useVideo = false
+      }
+    }
+    const usePhoto = !useVideo && !!msg.imageUrl && isSafeHttpUrl(msg.imageUrl) && msg.text.length <= CAPTION_LIMIT
+    const method = useVideo ? 'sendVideo' : usePhoto ? 'sendPhoto' : 'sendMessage'
     const body: Record<string, unknown> = usePhoto
       ? { chat_id: externalId, photo: msg.imageUrl, caption: msg.text }
       : { chat_id: externalId, text: msg.text.slice(0, TEXT_LIMIT), link_preview_options: { is_disabled: false } }
 
     let r: TgResponse<{ message_id: number }>
     try {
-      r = await this.call<{ message_id: number }>(token, method, body)
+      r = useVideo
+        ? await this.upload<{ message_id: number }>(token, 'sendVideo', { chat_id: externalId, caption: msg.text, supports_streaming: 'true' }, { field: 'video', path: msg.videoPath!, type: 'video/mp4' })
+        : await this.call<{ message_id: number }>(token, method, body)
     } catch (e) {
       if (isPreConnectError(e)) return { outcome: 'failed', retryable: true, error: `Sem conexão: ${(e as Error).message}` }
       // A requisição pode ter chegado ao Telegram: NÃO reenviar automaticamente.
@@ -125,6 +146,8 @@ export class TelegramProvider implements DistributionProvider {
     }
     if (r.ok && r.result) return { outcome: 'sent', retryable: false, messageId: String(r.result.message_id) }
 
+    // Vídeo rejeitado: tenta com a imagem, nada foi entregue.
+    if (useVideo && r.error_code === 400) return this.send(creds, externalId, { text: msg.text, imageUrl: msg.imageUrl, videoPath: null })
     // Foto rejeitada pelo Telegram (URL inacessível etc.): tenta como texto, nada foi entregue.
     if (usePhoto && r.error_code === 400 && /photo|image|file|wrong type|IMAGE_PROCESS/i.test(r.description ?? '')) {
       return this.send(creds, externalId, { text: msg.text, imageUrl: null })
