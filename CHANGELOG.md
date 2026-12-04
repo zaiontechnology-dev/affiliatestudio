@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.2 — 2026-12-04
+### Corrigido
+- Inteligência artificial: um único botão **Salvar** grava provedor, modelo e chave; indicador "Chave salva" e linha "Ativo agora" mostram o que está em uso (antes, salvar só a chave deixava a IA desativada).
+- Salvar a tela Configurações não sobrescreve mais a configuração de IA com valores antigos.
+### Alterado
+- Modelo padrão da Anthropic passa a ser `claude-haiku-5-5` (mais barato; suficiente para anúncios curtos).
+
 ## 1.0.1 — 2026-12-03
 ### Corrigido
 - Shopee: erro transitório 10000 ("System Error") agora é repetido automaticamente (até 3 tentativas) e, se persistir, a mensagem explica o que verificar no portal.

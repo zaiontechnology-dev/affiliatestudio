@@ -29,5 +29,5 @@ Fontes: [Groups API](https://developers.facebook.com/documentation/business-mess
 
 ## IA (opcional)
 - **Ollama** (local, gratuito): instale em ollama.com, `ollama pull llama3.2:3b` (ou o sugerido em *Inteligência artificial*). O Zaion só aceita endereço localhost.
-- **OpenAI / Anthropic**: informe sua chave (criptografada). Uso cobrado pelo provedor. Modelo padrão Anthropic: `claude-opus-5-5` (editável).
+- **OpenAI / Anthropic**: informe sua chave (criptografada). Uso cobrado pelo provedor. Modelo padrão Anthropic: `claude-haiku-5-5` (editável; modelos pequenos bastam para anúncios curtos).
 - Toda saída de IA é validada: precisa conter o link exato e a identificação publicitária, e não pode trazer números ausentes nos dados; caso contrário é descartada.

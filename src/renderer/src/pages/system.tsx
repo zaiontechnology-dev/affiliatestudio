@@ -15,9 +15,11 @@ export function SettingsPage({ onTheme }: { onTheme: (t: AppSettings['theme']) =
   if (!s) return <Loading />
   const save = () =>
     run('s', async () => {
-      const { scoreWeights: _w, autopilotEnabled: _a, ...rest } = s
+      // pesos, AutoPilot e IA são salvos nas próprias telas — não sobrescrever com cópia antiga
+      const { scoreWeights: _w, autopilotEnabled: _a, ai: _ai, ...rest } = s
       void _w
       void _a
+      void _ai
       await call('settings.update', rest)
       onTheme(s.theme)
       await reload()
@@ -77,22 +79,46 @@ export function AiPage() {
   }, [settings])
   if (!st || !ai) return <Loading />
   const keyProvider = ai.provider === 'openai' || ai.provider === 'anthropic' ? ai.provider : null
+  const hasKey = keyProvider === 'openai' ? st.hasOpenAIKey : keyProvider === 'anthropic' ? st.hasAnthropicKey : false
   return (
     <Page title="Inteligência artificial" subtitle="Opcional. Sem IA, o Zaion funciona integralmente com regras determinísticas e templates. Nenhum serviço pago é contratado automaticamente.">
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Provedor" actions={<Button size="sm" variant="primary" loading={busy === 's'} onClick={() => run('s', async () => { await call('settings.update', { ai }); await rs(); await reload() }, 'Configuração de IA salva.')}>Salvar</Button>}>
+        <Card title="Provedor" subtitle="Escolha o provedor, informe o modelo e a chave, e clique em Salvar.">
           <div className="space-y-3">
-            <Field label="Provedor"><Select value={ai.provider} onChange={(e) => setAi({ ...ai, provider: e.target.value as AppSettings['ai']['provider'], model: e.target.value === 'anthropic' ? 'claude-opus-5-5' : '' })} options={[{ value: 'none', label: 'Nenhum (templates)' }, { value: 'ollama', label: 'Ollama (local, gratuito)' }, { value: 'openai', label: 'OpenAI (sua chave)' }, { value: 'anthropic', label: 'Anthropic Claude (sua chave)' }]} /></Field>
-            {ai.provider !== 'none' && <Field label="Modelo" hint={ai.provider === 'ollama' ? 'Nome do modelo instalado no Ollama' : 'Identificador do modelo do provedor'}><Input value={ai.model} onChange={(e) => setAi({ ...ai, model: e.target.value })} /></Field>}
+            <Field label="Provedor"><Select value={ai.provider} onChange={(e) => setAi({ ...ai, provider: e.target.value as AppSettings['ai']['provider'], model: e.target.value === 'anthropic' ? 'claude-haiku-5-5' : '' })} options={[{ value: 'none', label: 'Nenhum (templates)' }, { value: 'ollama', label: 'Ollama (local, gratuito)' }, { value: 'openai', label: 'OpenAI (sua chave)' }, { value: 'anthropic', label: 'Anthropic Claude (sua chave)' }]} /></Field>
+            {ai.provider !== 'none' && <Field label="Modelo" hint={ai.provider === 'ollama' ? 'Nome do modelo instalado no Ollama' : ai.provider === 'openai' ? 'Nome exato do modelo, como aparece em platform.openai.com/docs/pricing' : 'Identificador do modelo do provedor'}><Input value={ai.model} onChange={(e) => setAi({ ...ai, model: e.target.value })} /></Field>}
             {ai.provider === 'ollama' && <Field label="Endereço do Ollama (somente local)"><Input value={ai.ollamaUrl} onChange={(e) => setAi({ ...ai, ollamaUrl: e.target.value })} /></Field>}
             {keyProvider && (
-              <Field label={`Chave de API (${keyProvider === 'openai' ? 'OpenAI' : 'Anthropic'})`} hint={(keyProvider === 'openai' ? st.hasOpenAIKey : st.hasAnthropicKey) ? 'Chave salva com criptografia do Windows. Digite para substituir ou deixe vazio e salve para remover.' : 'Uso cobrado pelo provedor na sua conta.'}>
-                <div className="flex gap-2">
-                  <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
-                  <Button onClick={() => run('k', async () => { await call('ai.setKey', { provider: keyProvider, apiKey: key }); setKey(''); await reload() }, key ? 'Chave salva.' : 'Chave removida.')}>Salvar chave</Button>
+              <Field label={`Chave de API (${keyProvider === 'openai' ? 'OpenAI' : 'Anthropic'})`} hint="Uso cobrado pelo provedor na sua conta. A chave é criptografada pelo Windows e o campo é limpo após salvar.">
+                <div className="flex items-center gap-2">
+                  <Input type="password" autoComplete="off" placeholder={hasKey ? 'Chave já salva — digite apenas para substituir' : 'Cole a chave aqui'} value={key} onChange={(e) => setKey(e.target.value)} />
+                  {hasKey ? <Badge tone="ok">Chave salva</Badge> : <Badge tone="warn">Sem chave</Badge>}
                 </div>
               </Field>
             )}
+            {ai.provider !== 'none' && !ai.model.trim() && <Notice tone="warn">Informe o modelo antes de salvar.</Notice>}
+            <div className="flex items-center gap-2 pt-1">
+              <Button
+                variant="primary"
+                loading={busy === 's'}
+                disabled={ai.provider !== 'none' && !ai.model.trim()}
+                onClick={() =>
+                  run('s', async () => {
+                    await call('settings.update', { ai: { ...ai, model: ai.model.trim() } })
+                    if (keyProvider && key.trim()) await call('ai.setKey', { provider: keyProvider, apiKey: key.trim() })
+                    setKey('')
+                    await rs()
+                    await reload()
+                  }, 'Configuração de IA salva.')
+                }
+              >
+                Salvar
+              </Button>
+              {keyProvider && hasKey && (
+                <Button variant="ghost" onClick={() => run('k', async () => { await call('ai.setKey', { provider: keyProvider, apiKey: '' }); await reload() }, 'Chave removida.')}>Remover chave</Button>
+              )}
+            </div>
+            <div className="text-xs text-muted">Ativo agora: <strong className="text-fg">{settings?.ai.provider === 'none' ? 'nenhum (templates)' : `${settings?.ai.provider} · ${settings?.ai.model || 'sem modelo'}`}</strong></div>
           </div>
         </Card>
         <Card title="Diagnóstico do computador" subtitle="Para escolher um modelo local adequado. Nada é instalado sem sua autorização.">

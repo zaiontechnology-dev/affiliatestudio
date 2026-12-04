@@ -35,7 +35,7 @@ export interface AiConfig {
 }
 
 export const DEFAULT_MODELS: Record<Exclude<AiProvider, 'none'>, string> = {
-  anthropic: 'claude-opus-5-5',
+  anthropic: 'claude-haiku-5-5',
   openai: '',
   ollama: 'llama3.2:3b'
 }
